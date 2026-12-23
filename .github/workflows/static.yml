@@ -38,7 +38,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .cache
-          key: man-render-${{ runner.os }}
+          key: man-render-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: man-render-${{ runner.os }}-
 
       - name: Run manpage generator
         run: go run ./cmd/gendoc config.toml
@@ -47,7 +48,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .cache
-          key: man-render-${{ runner.os }}
+          key: man-render-${{ runner.os }}-${{ github.run_id }}
 
       - name: Copy static assets to pub
         run: cp -r ./site/. ./pub/

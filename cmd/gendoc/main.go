@@ -42,12 +42,12 @@ type manPage struct {
 
 // renderedPage holds the final HTML for one man page.
 type renderedPage struct {
-	PkgName    string
-	ManName    string
-	Section    string
-	Version    string
-	HTML       string
-	Shorthash  int
+	PkgName   string
+	ManName   string
+	Section   string
+	Version   string
+	HTML      string
+	Shorthash int
 }
 
 // pkgEntry groups man pages by package for index rendering.
@@ -72,7 +72,10 @@ func main() {
 	fmt.Printf("gendoc: dump dir %s\n", dumpDir)
 
 	stampFile := filepath.Join(cfg.CacheDir, "dump.stamp")
-	if stamp, err := os.ReadFile(stampFile); err == nil && strings.TrimSpace(string(stamp)) == dumpDir {
+	// the stamp only counts while what it stands for is still there: a fresh
+	// checkout restores the cache but not the output
+	_, built := os.Stat(filepath.Join(cfg.OutputDir, "search.json"))
+	if stamp, err := os.ReadFile(stampFile); err == nil && built == nil && strings.TrimSpace(string(stamp)) == dumpDir {
 		fmt.Println("gendoc: dump unchanged, skipping rebuild")
 		return
 	}
@@ -420,7 +423,7 @@ func filterMans(lines []string) map[int]manRef {
 }
 
 type manRef struct {
-	name   string
+	name    string
 	section string
 }
 
@@ -533,19 +536,57 @@ func collectContents(dumpURL, dumpDir string, needed map[int][]manPage) map[int]
 		if tabIdx2 < 0 {
 			return nil
 		}
-		content := rest[tabIdx2+1:]
-		out[id] = content
+		out[id] = copyText(rest[tabIdx2+1:])
 		return nil
 	}
 	streamTSV(url, handler)
 	return out
 }
 
+// copyText decodes one field of the dump, which is written in the text format
+// of the database copy command: newlines, tabs and backslashes come escaped
+func copyText(field string) string {
+	if !strings.Contains(field, `\`) {
+		return field
+	}
+	var b strings.Builder
+	b.Grow(len(field))
+	for i := 0; i < len(field); i++ {
+		c := field[i]
+		if c != '\\' || i+1 == len(field) {
+			b.WriteByte(c)
+			continue
+		}
+		i++
+		switch field[i] {
+		case 'b':
+			b.WriteByte('\b')
+		case 'f':
+			b.WriteByte('\f')
+		case 'n':
+			b.WriteByte('\n')
+		case 'r':
+			b.WriteByte('\r')
+		case 't':
+			b.WriteByte('\t')
+		case 'v':
+			b.WriteByte('\v')
+		default:
+			b.WriteByte(field[i])
+		}
+	}
+	return b.String()
+}
+
+// renderCache names the cache of rendered fragments. change it whenever what
+// is cached for a page changes, or old renders are served forever
+const renderCache = "fragment"
+
 // renderAll renders every collected content with mandoc, using the shorthash
 // cache to avoid re-rendering unchanged pages.
 func renderAll(contentsByID map[int]string, pagesByContent map[int][]manPage, cacheDir string) []renderedPage {
 	var out []renderedPage
-	renderCacheDir := filepath.Join(cacheDir, "render")
+	renderCacheDir := filepath.Join(cacheDir, renderCache)
 	os.MkdirAll(renderCacheDir, 0o755)
 
 	ids := make([]int, 0, len(contentsByID))
@@ -591,7 +632,7 @@ func renderAll(contentsByID map[int]string, pagesByContent map[int][]manPage, ca
 
 // renderManpage converts roff source to HTML using mandoc.
 func renderManpage(roff string) string {
-	cmd := exec.Command("mandoc", "-Thtml", "-Ostyle=man.css")
+	cmd := exec.Command("mandoc", "-Thtml", "-Ofragment,toc")
 	cmd.Stdin = strings.NewReader(roff)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -629,7 +670,7 @@ func emitPages(pages []renderedPage, cfg *config) {
 
 		for _, p := range entry.mans {
 			fileName := fmt.Sprintf("%s.%s.html", p.ManName, p.Section)
-			os.WriteFile(filepath.Join(dir, fileName), []byte(p.HTML), 0o644)
+			os.WriteFile(filepath.Join(dir, fileName), []byte(renderPage(p)), 0o644)
 		}
 	}
 
@@ -660,28 +701,70 @@ func emitPages(pages []renderedPage, cfg *config) {
 	os.WriteFile(filepath.Join(cfg.OutputDir, "robots.txt"), []byte("User-agent: *\nAllow: /\n"), 0o644)
 }
 
+// shell wraps a body in the window every page of the site is
+func shell(title, window, status, body string) string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>` + html.EscapeString(title) + ` // MAN.NEIN.AR</title>
+<link rel="icon" href="/img/favicon.ico" sizes="any">
+<link rel="icon" href="/img/favicon.png" type="image/png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="/css/quixotist.css" rel="stylesheet">
+<link href="/css/man.css" rel="stylesheet">
+<link href="/css/SerenityOS-Emoji.css" rel="stylesheet">
+</head>
+<body class="page-single p-4 md:p-8">
+<div class="scanline"></div>
+<div class="max-w-4xl mx-auto">
+<header class="mb-6">
+<h1 class="text-3xl md:text-5xl font-bold tracking-tighter uppercase"><a href="/">MAN.NEIN.AR</a></h1>
+<p class="text-sm bg-black text-white px-2 py-1 inline-block">MANPAGES // ALPINE LINUX</p>
+<nav class="mt-3 flex gap-4 text-xs"><a class="nav-link" href="https://nein.ar/">~/home</a><a class="nav-link" href="https://go.nein.ar/">~/go</a></nav>
+</header>
+<main class="bunker-window">
+<div class="window-title"><span>` + html.EscapeString(window) + `</span><span>` + html.EscapeString(status) + `</span></div>
+<div class="p-4 text-sm">
+` + body + `
+</div>
+</main>
+</div>
+</body>
+</html>
+`
+}
+
+func renderPage(p renderedPage) string {
+	title := p.ManName + "(" + p.Section + ")"
+	crumb := `<p class="text-xs mb-4"><a class="underline" href="./">` + html.EscapeString(p.PkgName) + `</a> ` + html.EscapeString(p.Version) + `</p>
+`
+	return shell(title, p.PkgName, title, crumb+p.HTML)
+}
+
 func renderHome(pkgs []string) string {
 	var b strings.Builder
-	b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>man.nein.ar</title>\n<style>\nbody { font-family: monospace; background: #0a0000; color: #f5d4d2; margin: 0; padding: 2rem; }\na { color: #ffc9c5; }\nul { list-style: none; padding: 0; }\nli { margin: 0.5rem 0; }\n</style>\n</head>\n<body>\n<h1>man.nein.ar</h1>\n<p>man pages for alpine linux.</p>\n<ul>\n")
+	b.WriteString(`<input id="q" type="search" autocomplete="off" placeholder="search a man page" class="w-full border-2 border-black p-2 mb-4">
+<ul id="hits" class="mb-4"></ul>
+<ul id="packages" class="columns-2 md:columns-3">
+`)
 	for _, pkg := range pkgs {
-		fmt.Fprintf(&b, "<li><a href=\"/%s/\">%s</a></li>\n", html.EscapeString(pkg), html.EscapeString(pkg))
+		name := html.EscapeString(pkg)
+		b.WriteString(`<li><a href="/` + name + `/">` + name + "</a></li>\n")
 	}
-	b.WriteString("</ul>\n</body>\n</html>\n")
-	return b.String()
+	b.WriteString(`</ul>
+<script src="/js/search.js"></script>`)
+	return shell("man pages", "MAN_INDEX", strconv.Itoa(len(pkgs))+" PACKAGES", b.String())
 }
 
 func renderPackageIndex(entry *pkgEntry) string {
 	var b strings.Builder
-	b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>")
-	b.WriteString(html.EscapeString(entry.name))
-	b.WriteString("</title>\n<style>\nbody { font-family: monospace; background: #0a0000; color: #f5d4d2; margin: 0; padding: 2rem; }\na { color: #ffc9c5; }\nul { list-style: none; padding: 0; }\nli { margin: 0.5rem 0; }\n</style>\n</head>\n<body>\n<h1>")
-	b.WriteString(html.EscapeString(entry.name))
-	b.WriteString("</h1>\n<p>version ")
-	b.WriteString(html.EscapeString(entry.version))
-	b.WriteString("</p>\n<ul>\n")
+	b.WriteString("<p class=\"text-xs mb-4\">version " + html.EscapeString(entry.version) + "</p>\n<ul class=\"columns-2 md:columns-3\">\n")
 	for _, p := range entry.mans {
-		fmt.Fprintf(&b, "<li><a href=\"%s.%s.html\">%s(%s)</a></li>\n", html.EscapeString(p.ManName), html.EscapeString(p.Section), html.EscapeString(p.ManName), html.EscapeString(p.Section))
+		name, section := html.EscapeString(p.ManName), html.EscapeString(p.Section)
+		fmt.Fprintf(&b, "<li><a href=\"%s.%s.html\">%s(%s)</a></li>\n", name, section, name, section)
 	}
-	b.WriteString("</ul>\n</body>\n</html>\n")
-	return b.String()
+	b.WriteString("</ul>")
+	return shell(entry.name, "PACKAGE", entry.name, b.String())
 }
