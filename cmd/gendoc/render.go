@@ -38,6 +38,15 @@ var soOnly = regexp.MustCompile(`^(?:\.\\"[^\n]*\n)*\.so\s+(?:\S*/)?([^/\s]+)\.(
 
 const soMark = "so:"
 
+// page is one name of one manual, and which text it shows
+type page struct {
+	System  string
+	Name    string
+	Section string
+	Content string // key of the rendered text
+	Path    string // where the source file sits in its system
+}
+
 type job struct{ key, roff string }
 
 // renderer runs mandoc over jobs, one worker per processor

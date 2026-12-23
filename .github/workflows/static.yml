@@ -32,7 +32,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Install system dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mandoc zstd
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mandoc
 
       - name: Restore render cache
         uses: actions/cache/restore@v4

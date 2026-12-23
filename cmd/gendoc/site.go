@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/nein-ar/dejot/ssg"
@@ -56,16 +55,10 @@ func newLibrary(cfg *config, cache rendered, pages []page) (*library, error) {
 	texts := map[string][]*manual{} // names by system and text
 	var order []string
 	for _, p := range pages {
-		if !safeName(p.Name) || !safeName(p.Section) || (p.Pkg != "" && !safeName(p.Pkg)) || !cache.has(p.Content) {
+		if !safeName(p.Name) || !safeName(p.Section) || !cache.has(p.Content) {
 			continue
 		}
-		dir := p.System
-		if l.system(p.System).ByPkg {
-			dir += "/" + p.Pkg
-		} else {
-			p.Pkg = ""
-		}
-		m := &manual{page: p, Path: dir + "/" + p.Name + "." + p.Section + ".html"}
+		m := &manual{page: p, Path: p.System + "/" + p.Name + "." + p.Section + ".html"}
 		// of several files of one name the first is shown
 		if taken[m.Path] {
 			continue
@@ -119,7 +112,7 @@ func newLibrary(cfg *config, cache rendered, pages []page) (*library, error) {
 		}
 		name, section, _ := strings.Cut(strings.TrimPrefix(body, soMark), " ")
 		for _, m := range names {
-			if target := l.find(m.System, m.Pkg, name, section); target != nil && l.canon[target] != nil {
+			if target := l.find(m.System, name, section); target != nil && l.canon[target] != nil {
 				l.canon[m] = l.canon[target]
 				l.canon[m].Aliases = append(l.canon[m].Aliases, m)
 			}
@@ -128,9 +121,9 @@ func newLibrary(cfg *config, cache rendered, pages []page) (*library, error) {
 	return l, nil
 }
 
-// find gives the page of a system that a reference from a package means: the
-// same section before a near one such as 3pm for 3, the same package first
-func (l *library) find(system, pkg, name, section string) *manual {
+// find gives the page of a system that a reference means: the same section
+// before a near one such as 3pm for 3
+func (l *library) find(system, name, section string) *manual {
 	var best *manual
 	score := 0
 	for _, m := range l.byName[system+" "+name] {
@@ -143,9 +136,6 @@ func (l *library) find(system, pkg, name, section string) *manual {
 		default:
 			continue
 		}
-		if m.Pkg == pkg {
-			s++
-		}
 		if s > score {
 			best, score = m, s
 		}
@@ -155,7 +145,7 @@ func (l *library) find(system, pkg, name, section string) *manual {
 
 func (l *library) resolve(from *manual) func(string, string) string {
 	return func(name, section string) string {
-		m := l.find(from.System, from.Pkg, name, section)
+		m := l.find(from.System, name, section)
 		if m == nil || l.canon[m] == nil || l.canon[m] == from {
 			return ""
 		}
@@ -163,27 +153,12 @@ func (l *library) resolve(from *manual) func(string, string) string {
 	}
 }
 
-// elsewhere lists the other systems that have a page of the same name
-func (l *library) elsewhere(of *manual) []link {
-	var out []link
-	for _, s := range l.cfg.Systems {
-		if s.ID == of.System {
-			continue
-		}
-		if m := l.find(s.ID, "", of.Name, of.Section); m != nil && l.canon[m] != nil {
-			out = append(out, link{s.ID, l.canon[m].URL})
-		}
-	}
-	return out
-}
-
 func (l *library) addManuals(s *ssg.Site) {
 	for _, m := range l.main {
 		p := s.NewPage(m.Name+"("+m.Section+")", "", pageLayout, ssg.Params{
 			"body":   "man",
 			"system": link{l.system(m.System).Name, "/" + m.System + "/"},
-			"pkg":    m.Pkg, "pkgURL": pathURL(m.System+"/"+m.Pkg) + "/",
-			"names": aliasNames(m), "elsewhere": l.elsewhere(m),
+			"names":  aliasNames(m),
 		})
 		p.Path = m.Path
 		p.URL = m.URL
@@ -227,62 +202,42 @@ func listing(s *ssg.Site, title, path string, folds []fold, items []link, params
 	s.AddPage(p)
 }
 
-// addIndexes adds the index of every system and, for those that have them, of
-// every package; it returns the number of pages of each system
+// addIndexes adds the index of every system and returns the number of pages
+// of each
 func (l *library) addIndexes(s *ssg.Site) map[string]int {
 	count := map[string]int{}
 	type shelf struct {
 		names    []link
 		sections []string
 	}
-	shelves := map[string]map[string]*shelf{} // by system, then package
+	shelves := map[string]*shelf{} // by system
 	for _, m := range l.all {
 		to := l.canon[m]
 		if to == nil {
 			continue
 		}
 		count[m.System]++
-		if shelves[m.System] == nil {
-			shelves[m.System] = map[string]*shelf{}
-		}
-		sh := shelves[m.System][m.Pkg]
+		sh := shelves[m.System]
 		if sh == nil {
 			sh = &shelf{}
-			shelves[m.System][m.Pkg] = sh
+			shelves[m.System] = sh
 		}
 		sh.names = append(sh.names, link{m.Name, to.URL})
 		sh.sections = append(sh.sections, m.Section)
 	}
-	pages := func(sh *shelf) ([]fold, []link) {
-		labelled := make([]link, len(sh.names))
-		for i, n := range sh.names {
-			labelled[i] = link{n.Name + "(" + sh.sections[i] + ")", n.URL}
-		}
-		if len(labelled) <= shortList {
-			return nil, labelled
-		}
-		return foldSections(labelled, func(i int) string { return sh.sections[i] }), nil
-	}
 	for _, sys := range l.cfg.Systems {
 		var folds []fold
 		var items []link
-		if sys.ByPkg {
-			var names []string
-			for pkg := range shelves[sys.ID] {
-				names = append(names, pkg)
+		if sh := shelves[sys.ID]; sh != nil {
+			labelled := make([]link, len(sh.names))
+			for i, n := range sh.names {
+				labelled[i] = link{n.Name + "(" + sh.sections[i] + ")", n.URL}
 			}
-			sort.Strings(names)
-			var list []link
-			for _, pkg := range names {
-				sh := shelves[sys.ID][pkg]
-				dir := sys.ID + "/" + pkg
-				list = append(list, link{pkg, pathURL(dir) + "/"})
-				f, i := pages(sh)
-				listing(s, pkg, dir+"/index.html", f, i, ssg.Params{"system": link{sys.Name, "/" + sys.ID + "/"}, "note": fmt.Sprintf("%d pages", len(sh.names))})
+			if len(labelled) <= shortList {
+				items = labelled
+			} else {
+				folds = foldSections(labelled, func(i int) string { return sh.sections[i] })
 			}
-			folds, items = foldFamilies(list)
-		} else if sh := shelves[sys.ID][""]; sh != nil {
-			folds, items = pages(sh)
 		}
 		listing(s, sys.Name, sys.ID+"/index.html", folds, items, ssg.Params{"note": fmt.Sprintf("%d pages", count[sys.ID])})
 	}
@@ -307,13 +262,7 @@ func (l *library) addSearch(s *ssg.Site) error {
 			shards[k] = append(shards[k], [4]string{m.Name, m.Section, m.System, to.URL})
 		}
 	}
-	// the search keeps this order among equal matches: that of the settings
-	rank := map[string]int{}
-	for i, s := range l.cfg.Systems {
-		rank[s.ID] = i
-	}
 	for k, entries := range shards {
-		sort.SliceStable(entries, func(i, j int) bool { return rank[entries[i][2]] < rank[entries[j][2]] })
 		data, err := json.Marshal(entries)
 		if err != nil {
 			return err

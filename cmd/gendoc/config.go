@@ -9,22 +9,16 @@ import (
 
 // config is the man table of config.toml, beside what dejot reads there
 type config struct {
-	Dump    string     `toml:"dump"`
-	Locales []string   `toml:"locales"`
 	LimitMB int64      `toml:"limit_mb"`
 	Systems []system   `toml:"system"`
 	Docs    []docGroup `toml:"docs"`
 }
 
-// system is one set of manual pages, taken from a release of the manned.org
-// dump or from a directory of sources
+// system is one set of manual pages, written from a directory of sources
 type system struct {
-	ID       string `toml:"id"`
-	Name     string `toml:"name"`
-	Release  string `toml:"release"`
-	Dir      string `toml:"dir"`
-	Packages string `toml:"packages"` // only packages whose names start so
-	ByPkg    bool   `toml:"by_package"`
+	ID   string `toml:"id"`
+	Name string `toml:"name"`
+	Dir  string `toml:"dir"`
 }
 
 type docGroup struct {

@@ -1,5 +1,5 @@
 title = "man.nein.ar"
-description = "the documentation of MICE, its manual, and the man pages of Alpine Linux, FreeBSD, NetBSD and OpenBSD"
+description = "the documentation of MICE and its manual"
 base_url = "https://man.nein.ar"
 language_code = "en-us"
 theme = "quixotist"
@@ -11,7 +11,7 @@ static_dir = "site"
 [params]
 subtitle = "MANPAGES // MICE"
 avatar = "https://github.com/nein-ar.png"
-copyright = "MICE documents and manual: ISC, xplshn and the authors of ARUU. man pages of other systems: their authors, by way of manned.org."
+copyright = "MICE documents and manual: ISC, xplshn and the authors of ARUU."
 header_tags = [ { text = "MAN", style = "highlight" }, { text = "NEIN-AR" }, { text = "MICE" } ]
 
 [[params.widgets.left]]
@@ -31,15 +31,9 @@ main = [
 	{ name = "ports", url = "https://ports.mice.nein.ar/", weight = 3 },
 	{ name = "docs", url = "/docs/readme/", weight = 4 },
 	{ name = "mice", url = "/mice/", weight = 5 },
-	{ name = "alpine", url = "/alpine/", weight = 6 },
-	{ name = "freebsd", url = "/freebsd/", weight = 7 },
-	{ name = "netbsd", url = "/netbsd/", weight = 8 },
-	{ name = "openbsd", url = "/openbsd/", weight = 9 },
 ]
 
 [man]
-dump = "https://dl.manned.org"
-locales = ["en"]
 # what the host takes
 limit_mb = 1000
 
@@ -47,29 +41,6 @@ limit_mb = 1000
 id = "mice"
 name = "MICE"
 dir = "mice/man"
-
-[[man.system]]
-id = "alpine"
-name = "Alpine Linux 3.23"
-release = "alpine-3.23"
-by_package = true
-
-# the base system alone: the pages of its ports would not fit the host
-[[man.system]]
-id = "freebsd"
-name = "FreeBSD 15.0"
-release = "freebsd-15.0"
-packages = "core-"
-
-[[man.system]]
-id = "netbsd"
-name = "NetBSD 10.1"
-release = "netbsd-10.1"
-
-[[man.system]]
-id = "openbsd"
-name = "OpenBSD 7.8"
-release = "openbsd-7.8"
 
 [[man.docs]]
 name = "start"
