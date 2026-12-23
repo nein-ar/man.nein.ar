@@ -1,0 +1,35 @@
+.Dd December 23, 2026
+.Dt MKTEMP 1
+.Os aruu
+.Sh NAME
+.Nm mktemp
+.Nd create temporary file
+.Sh SYNOPSIS
+.Nm mktemp
+.Op Fl d
+.Op Fl p Ar dir
+.Op Fl q
+.Op Fl t
+.Op Fl u
+.Ar template
+.Sh DESCRIPTION
+.Pp
+.No create a temporary file or directory safely
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl d
+.Pp
+.No specify directory
+.It Fl p Ar dir
+.Pp
+.No preserve file attributes
+.It Fl q
+.Pp
+.No quiet mode; suppress output
+.It Fl t
+.Pp
+.No sort or specify timestamp
+.It Fl u
+.Pp
+.No unbuffered output
+.El

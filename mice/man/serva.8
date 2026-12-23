@@ -1,0 +1,91 @@
+.Dd December 7, 2026
+.Dt SERVA 8
+.Os
+.Sh NAME
+.Nm serva
+.Nd RATS service supervisor
+.Sh SYNOPSIS
+.Nm
+.Sh DESCRIPTION
+.Nm
+is started by
+.Xr origo 8 .
+It scans the stage directories of
+.Pa /etc/ssv ,
+starts each service in alphabetical order of stage, then of name, restarts a service that exits, with a backoff,
+and answers
+.Xr svc 8
+on the socket
+.Pa /run/serva.sock ,
+which only its owner may use.
+Stages are named as the person likes, with words or numbers.
+.Pp
+.Nm
+takes no options.
+.Sh SERVICE DIRECTORIES
+A service is a directory
+.Pa /etc/ssv/ Ns Ar stage Ns / Ns Ar name
+holding:
+.Bl -tag -width "need/name"
+.It Pa run
+The program to supervise.
+Required.
+.It Pa log
+A program the output of
+.Pa run
+is piped to, such as
+.Xr slog 8 .
+Optional, and used only if executable.
+.It Pa once
+Run the service once, and do not supervise it.
+.It Pa noreset
+Run it, and do not start it again when it exits.
+.It Pa down
+Do not start it with its stage;
+.Ql svc -u
+starts it.
+.Ql svc -x
+makes this file and
+.Ql svc -e
+removes it.
+.It Pa need/ Ns Ar name
+Wait until
+.Ar name
+is running.
+.It Pa after/ Ns Ar name
+Start after
+.Ar name
+when that is possible.
+.El
+.Pp
+A directory whose name ends in
+.Ql @
+is a template and is not started.
+A symbolic link to it, as in
+.Pa /etc/ssv/boot/tty@tty1 ,
+starts it with the text after the
+.Ql @
+as the first argument of
+.Pa run .
+.Pp
+The environment of
+.Pa log
+holds
+.Ev SVC_NAME ,
+the service;
+.Ev SVC_STAGE ,
+its stage;
+and
+.Ev SVC_ARG ,
+the argument of a template.
+.Sh FILES
+.Bl -tag -width "/run/serva.sock"
+.It Pa /etc/ssv
+The stage directories.
+.It Pa /run/serva.sock
+The control socket.
+.El
+.Sh SEE ALSO
+.Xr origo 8 ,
+.Xr slog 8 ,
+.Xr svc 8

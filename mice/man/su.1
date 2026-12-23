@@ -1,0 +1,30 @@
+.Dd December 23, 2026
+.Dt SU 1
+.Os aruu
+.Sh NAME
+.Nm su
+.Nd become another user
+.Sh SYNOPSIS
+.Nm su
+.Op Fl c
+.Op Fl l
+.Op Fl s
+.Op Fl l
+.Op Fl s Ar shell
+.Op Fl c Ar command
+.Op Ar name Op Ar arg ...
+.Sh DESCRIPTION
+.Pp
+.No authenticate as name (default: root) and start a shell as them with \-l, also chdir to their home directory and run a login shell, same as login would. with \-c, the shell runs command and ends. args after name go to the shell as they are, so su name \-c cmd runs cmd as on the BSDs and util\-linux
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl l
+.Pp
+.No start a login shell, chdir home like login does
+.It Fl s
+.Pp
+.No shell run shell, not the one in the password database
+.It Fl c
+.Pp
+.No command have the shell run command, and end
+.El

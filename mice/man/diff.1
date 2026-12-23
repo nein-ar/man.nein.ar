@@ -1,0 +1,172 @@
+.Dd December 23, 2026
+.Dt DIFF 1
+.Os aruu
+.Sh NAME
+.Nm diff
+.Nd differential file and directory comparator
+.Sh SYNOPSIS
+.Nm diff
+.Op Fl a Fl B Fl b Fl d Fl i Fl p Fl T Fl t Fl w
+.Op Fl c | Fl e | Fl f | Fl n | Fl q | Fl u | Fl y
+.Op Fl A Ar algo
+.Op Fl \-brief
+.Op Fl \-color=when
+.Op Fl \-changed\-group\-format Ar GFMT
+.Op Fl \-ed
+.Op Fl \-expand\-tabs
+.Op Fl \-forward\-ed
+.Op Fl \-ignore\-all\-space
+.Op Fl \-ignore\-case
+.Op Fl \-ignore\-space\-change
+.Op Fl \-initial\-tab
+.Op Fl \-minimal
+.Op Fl \-no\-dereference
+.Op Fl \-no\-ignore\-file\-name\-case
+.Op Fl \-normal
+.Op Fl \-rcs
+.Op Fl \-show\-c\-function
+.Op Fl \-starting\-file
+.Op Fl \-speed\-large\-files
+.Op Fl \-strip\-trailing\-cr
+.Op Fl \-tabsize Ar number
+.Op Fl \-text
+.Op Fl I Ar pattern
+.Op Fl F Ar pattern
+.Op Fl L Ar label
+.Ar file1
+.Ar file2
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl 0
+.Pp
+.No context length
+.It Fl 1
+.Pp
+.No context length
+.It Fl 2
+.Pp
+.No context length
+.It Fl 3
+.Pp
+.No context length
+.It Fl 4
+.Pp
+.No context length
+.It Fl 5
+.Pp
+.No context length
+.It Fl 6
+.Pp
+.No context length
+.It Fl 7
+.Pp
+.No context length
+.It Fl 8
+.Pp
+.No context length
+.It Fl 9
+.Pp
+.No context length
+.It Fl A Ar algo
+.Pp
+.No algorithm (stone, myers, patience)
+.It Fl a
+.Pp
+.No force text mode
+.It Fl b
+.Pp
+.No ignore space changes
+.It Fl C Ar lines
+.Pp
+.No context format
+.It Fl c
+.Pp
+.No context format
+.It Fl d
+.Pp
+.No minimal diff search
+.It Fl D Ar name
+.Pp
+.No ifdef format
+.It Fl e
+.Pp
+.No ed script format
+.It Fl f
+.Pp
+.No forward ed script format
+.It Fl H
+.Pp
+.No speed up large files (stub)
+.It Fl h
+.Pp
+.No backward compatibility (stub)
+.It Fl B
+.Pp
+.No ignore blank lines
+.It Fl F Ar pat
+.Pp
+.No show function matching pattern
+.It Fl I Ar pat
+.Pp
+.No ignore pattern matching lines
+.It Fl i
+.Pp
+.No ignore case
+.It Fl L Ar label
+.Pp
+.No custom label
+.It Fl l
+.Pp
+.No paginate output using pr
+.It Fl N
+.Pp
+.No treat missing files as empty
+.It Fl n
+.Pp
+.No rcs format
+.It Fl p
+.Pp
+.No show C prototype context
+.It Fl P
+.Pp
+.No treat missing destination files as empty
+.It Fl r
+.Pp
+.No recursive directory comparison
+.It Fl q
+.Pp
+.No brief output (differ / same only)
+.It Fl S Ar name
+.Pp
+.No starting file in directory comparison
+.It Fl s
+.Pp
+.No report identical files
+.It Fl T
+.Pp
+.No initial tab alignment
+.It Fl t
+.Pp
+.No expand tabs in output
+.It Fl U Ar lines
+.Pp
+.No unified context format
+.It Fl u
+.Pp
+.No unified context format
+.It Fl w
+.Pp
+.No ignore all whitespace
+.It Fl W Ar cols
+.Pp
+.No column width for side\-by\-side
+.It Fl X Ar file
+.Pp
+.No exclude patterns file
+.It Fl x Ar pat
+.Pp
+.No exclude pattern
+.It Fl y
+.Pp
+.No side by side format
+.El

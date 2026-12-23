@@ -1,18 +1,71 @@
-title = "MAN.NEIN.AR"
-description = "man pages for us, my people"
+title = "man.nein.ar"
+description = "the documentation of MICE, its manual, and the man pages of Alpine Linux, FreeBSD, NetBSD and OpenBSD"
 base_url = "https://man.nein.ar"
 language_code = "en-us"
+theme = "quixotist"
 output_dir = "pub"
 cache_dir = ".cache"
+layouts_dir = "layouts"
+static_dir = "site"
 
-# Systems to include (short names from manned.org, e.g. alpine-3.23)
-systems = ["alpine-3.23"]
+[params]
+network = "man"
+footer = "MICE documents and manual: ISC, xplshn and the authors of ARUU. man pages of other systems: their authors, by way of manned.org."
+nav = [
+	{ name = "documentation", url = "/docs/readme/" },
+	{ name = "mice", url = "/mice/" },
+	{ name = "alpine", url = "/alpine/" },
+	{ name = "freebsd", url = "/freebsd/" },
+	{ name = "netbsd", url = "/netbsd/" },
+	{ name = "openbsd", url = "/openbsd/" },
+]
 
-# Locales to include (names from manned.org locales table)
+[man]
+dump = "https://dl.manned.org"
 locales = ["en"]
+# what the host takes
+limit_mb = 1000
 
-# Only the latest package version per package
-latest_only = true
+[[man.system]]
+id = "mice"
+name = "MICE"
+dir = "mice/man"
 
-# Manned.org dump base URL
-dump_url = "https://dl.manned.org"
+[[man.system]]
+id = "alpine"
+name = "Alpine Linux 3.23"
+release = "alpine-3.23"
+by_package = true
+
+# the base system alone: the pages of its ports would not fit the host
+[[man.system]]
+id = "freebsd"
+name = "FreeBSD 15.0"
+release = "freebsd-15.0"
+packages = "core-"
+
+[[man.system]]
+id = "netbsd"
+name = "NetBSD 10.1"
+release = "netbsd-10.1"
+
+[[man.system]]
+id = "openbsd"
+name = "OpenBSD 7.8"
+release = "openbsd-7.8"
+
+[[man.docs]]
+name = "start"
+files = ["README.txt", "docs/GOALS.txt"]
+
+[[man.docs]]
+name = "use"
+files = ["docs/BUILDING.txt", "docs/DECL.txt", "docs/LAYOUT.txt"]
+
+[[man.docs]]
+name = "change"
+files = ["docs/WORKFLOW.txt", "ports/README.md", "docs/DESIGN.txt"]
+
+[[man.docs]]
+name = "portability"
+files = ["docs/TARGETS.txt", "docs/PORTABILITY.txt", "docs/LIBC.txt", "docs/CONFIGURATIONS.txt"]

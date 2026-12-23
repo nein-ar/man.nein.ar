@@ -1,0 +1,36 @@
+.Dd December 23, 2026
+.Dt CHGRP 1
+.Os aruu
+.Sh NAME
+.Nm chgrp
+.Nd change group ownership
+.Sh SYNOPSIS
+.Nm chgrp
+.Op Fl H
+.Op Fl L
+.Op Fl P
+.Op Fl R
+.Op Fl h
+.Ar group
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No change the group ownership of files and directories
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl h
+.Pp
+.No affect symbolic links instead of referenced files
+.It Fl R
+.Pp
+.No change group ownership recursively
+.It Fl H
+.Pp
+.No specify option flag
+.It Fl L
+.Pp
+.No specify option flag
+.It Fl P
+.Pp
+.No specify option flag
+.El

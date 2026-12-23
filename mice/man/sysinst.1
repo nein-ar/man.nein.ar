@@ -1,0 +1,12 @@
+.Dd December 23, 2026
+.Dt SYSINST 1
+.Os aruu
+.Sh NAME
+.Nm sysinst
+.Nd traditional, headless\-script\-driven MICE installer
+.Sh SYNOPSIS
+.Nm sysinst
+.Op Ar options
+.Sh DESCRIPTION
+.Pp
+.No asks for target disk, hostname, root filesystem, passwords and optional extra users, then partitions, formats, mounts, installs packages via spc bootstrap, writes system configuration and installs limine, one script per step under SYSINST Ns Em PATH Ns SCRIPTS. answers are saved as collected so an interrupted run resumes from its last stage, and \-y with a saved file runs unattended

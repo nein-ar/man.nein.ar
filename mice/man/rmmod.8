@@ -1,0 +1,23 @@
+.Dd December 23, 2026
+.Dt RMMOD 1
+.Os aruu
+.Sh NAME
+.Nm rmmod
+.Nd remove a module from the Linux kernel
+.Sh SYNOPSIS
+.Nm rmmod
+.Op Fl f
+.Op Fl w
+.Ar module...
+.Sh DESCRIPTION
+.Pp
+.No rmmod removes a kernel module from the running kernel
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No force removal of a module even if it is busy or in use
+.It Fl w
+.Pp
+.No wait for the module to become unused before removing
+.El

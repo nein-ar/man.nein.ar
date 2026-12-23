@@ -1,0 +1,39 @@
+.Dd December 23, 2026
+.Dt FSCK 1
+.Os aruu
+.Sh NAME
+.Nm fsck
+.Nd check file systems
+.Sh SYNOPSIS
+.Nm fsck
+.Op Fl A
+.Op Fl R
+.Op Fl n
+.Op Fl p
+.Op Fl t
+.Op Fl y
+.Op Ar source ...
+.Sh DESCRIPTION
+.Pp
+.No fsck runs the checker of the type of each file system on it: fsck.TYPE, or fsck.ext4 for ext2 and ext3 and fsck.fat for vfat. the type is the one the fstab gives, or what is on the device. a type with no checker is left to its kernel. with \-A it checks every file system of the fstab that has a pass number, pass by pass, and a failure of one marked nofail is not counted. the exit status is what the checkers said, or them all: 1 when one repaired something, 4 when one left a fault, 8 for any other failure of one
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl A
+.Pp
+.No check every file system of /etc/fstab that has a pass number, in the order of the numbers
+.It Fl R
+.Pp
+.No with \-A, leave out the root, which a boot checks on its own before it makes it writable
+.It Fl n
+.Pp
+.No only look: change nothing
+.It Fl p
+.Pp
+.No repair what is safe to, say what is not
+.It Fl y
+.Pp
+.No repair all it can
+.It Fl t
+.Pp
+.No the type of the file system, when the device does not say
+.El

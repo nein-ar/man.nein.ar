@@ -1,0 +1,25 @@
+.Dd December 23, 2026
+.Dt CAT 1
+.Os aruu
+.Sh NAME
+.Nm cat
+.Nd concatenate files and print to standard output
+.Sh SYNOPSIS
+.Nm cat
+.Op Fl u
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No cat reads each file in sequence and writes it to standard output if no file is given, or a file is \-, standard input is read
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl u
+.Pp
+.No ignored; accepted for posix compatibility; output is always unbuffered
+.El
+.Sh Exit status
+.Pp
+.No cat exits 0 on success, and >0 if an error occurs reading any file or writing to standard output
+.Sh see also
+.Xr cp 1 ,
+.Xr dd 1

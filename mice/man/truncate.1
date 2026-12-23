@@ -1,0 +1,24 @@
+.Dd December 23, 2026
+.Dt TRUNCATE 1
+.Os aruu
+.Sh NAME
+.Nm truncate
+.Nd set file size
+.Sh SYNOPSIS
+.Nm truncate
+.Op Fl c
+.Op Fl s Ar num
+.Fl s Ar size
+.Ar file...
+.Sh DESCRIPTION
+.Pp
+.No shrink or extend a file to a specified size
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl s Ar num
+.Pp
+.No silent mode or print summary
+.It Fl c
+.Pp
+.No print count or perform stdout action
+.El

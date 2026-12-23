@@ -1,0 +1,36 @@
+.Dd December 23, 2026
+.Dt SED 1
+.Os aruu
+.Sh NAME
+.Nm sed
+.Nd stream editor
+.Sh SYNOPSIS
+.Nm sed
+.Op Fl E
+.Op Fl e Ar str
+.Op Fl f Ar str
+.Op Fl n
+.Op Fl r
+.Ar script
+.Op Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No stream editor for filtering and transforming text
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl n
+.Pp
+.No print line numbers or counts
+.It Fl r
+.Pp
+.No operate recursively
+.It Fl E
+.Pp
+.No specify option flag
+.It Fl e Ar str
+.Pp
+.No specify expression or pattern
+.It Fl f Ar str
+.Pp
+.No force the operation
+.El

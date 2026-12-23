@@ -1,0 +1,14 @@
+.Dd December 23, 2026
+.Dt MKIMG 1
+.Os aruu
+.Sh NAME
+.Nm mkimg
+.Nd assemble a bootable raw GPT disk image from an spc bootstrap rootfs
+.Sh SYNOPSIS
+.Nm mkimg
+.Fl \-rootfs Ar dir
+.Fl \-out Ar file.img
+.Op Ar options
+.Sh DESCRIPTION
+.Pp
+.No packages a kernel, limine, and a rootfs directory, all installed into it by spc bootstrap, into one GPT raw disk image: a FAT32 ESP holding the kernel, limine, and an initramfs the kernel runs init from, the same single\-stage RAM\-resident boot as mkiso. dd it to a USB stick or attach it as a VM disk

@@ -1,0 +1,53 @@
+/* --- finding a page --- */
+.find { position: relative; display: flex; align-items: center; padding: 0 0.4rem; }
+#find { width: 17rem; max-width: 60vw; padding: 0.1rem 0.4rem; }
+#found { position: absolute; top: 100%; left: 0.4rem; z-index: 2; width: max(17rem, 100%); max-height: 70vh; overflow-y: auto; list-style: none; background: var(--bg); border: 1px solid var(--border); }
+#found a { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0.5rem; color: var(--text); }
+#found a:hover, #found .chosen a { background: var(--accent); color: var(--on-accent, #fff); text-decoration: none; }
+#found small { color: inherit; opacity: 0.7; }
+
+@media (max-width: 45rem) { .find { flex: 1 0 100%; padding: 0.3rem; } #find { width: 100%; max-width: none; } #found { left: 0.3rem; right: 0.3rem; width: auto; } }
+
+/* --- the front --- */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 0.8rem; }
+.card { border: 1px solid var(--border2); }
+.card h3 { margin: 0; padding: 0.25rem 0.6rem; background: var(--bg2); border-bottom: 1px solid var(--border2); }
+.card a { display: flex; flex-direction: column; padding: 0.4rem 0.6rem; color: var(--text); }
+.card a span { color: var(--text2); font-size: 0.75rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.shelves { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.8rem; }
+.shelf { display: flex; flex-direction: column; border: 1px solid var(--border2); border-left: 3px solid var(--accent); padding: 0.5rem 0.7rem; color: var(--text); }
+.shelf span { color: var(--text3); }
+
+/* --- a document beside its list --- */
+.page.doc { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; max-width: 82rem; }
+.side h3 { margin: 0.6rem 0 0.2rem; color: var(--text3); }
+.side h3:first-child { margin-top: 0; }
+.side ul { list-style: none; }
+.body.side ul, .side .body ul { padding-left: 0; margin: 0; }
+.prose > p, .prose > ul, .prose > ol { max-width: 50rem; }
+.prose h2 { border-bottom: 1px solid var(--border2); padding-bottom: 0.2rem; margin-top: 1.6rem; }
+@media (max-width: 45rem) { .page.doc { grid-template-columns: minmax(0, 1fr); } .side { order: 2; } }
+
+/* --- what mandoc writes --- */
+.man .also { color: var(--text2); border-bottom: 1px solid var(--border2); padding-bottom: 0.4rem; margin-top: 0; }
+table.head, table.foot { width: 100%; color: var(--text3); font-size: 0.6875rem; }
+table.head td, table.foot td { width: 33%; }
+.head-vol { text-align: center; }
+.head-rtitle, .foot-os { text-align: right; }
+.man .manual-text { max-width: 56rem; margin: 1rem 0; overflow-wrap: break-word; }
+.man h1.Sh { font-size: 0.875rem; text-transform: uppercase; }
+.man h2.Ss { font-size: 0.8125rem; }
+.man section.Sh > :not(h1), .man section.Ss > :not(h2) { margin-left: 1.5rem; }
+.man h1 a.permalink, .man h2 a.permalink, .man a.permalink { color: inherit; text-decoration: none; background: none; }
+.man .Bd-indent { margin-left: 2rem; }
+.man .Bl-tag > dt { font-weight: 700; margin-top: 0.5rem; }
+.man .Bl-tag > dd { margin-left: 2rem; }
+.man .Bl-compact > dt { margin-top: 0; }
+.man table { border-collapse: collapse; }
+.man td { vertical-align: top; padding-right: 1rem; }
+.man .Li, .man .Cm, .man .Fl, .man .Nm, .man .Ic { font-weight: 700; }
+.man .Ar, .man .Pa, .man .Va, .man .Fa { font-style: italic; }
+.man pre { white-space: pre; }
+
+/* --- a whole box that is a link is not underlined --- */
+[data-theme="nein.ar"] .body :is(.card a, .shelf) { text-decoration: none; }

@@ -1,0 +1,27 @@
+.Dd December 23, 2026
+.Dt SHA512SUM 1
+.Os aruu
+.Sh NAME
+.Nm sha512sum
+.Nd compute sha512 checksums
+.Sh SYNOPSIS
+.Nm sha512sum
+.Op Fl b
+.Op Fl c
+.Op Fl t
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No compute and check sha512 message digests
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl b
+.Pp
+.No specify block size or base directory
+.It Fl t
+.Pp
+.No sort or specify timestamp
+.It Fl c
+.Pp
+.No print count or perform stdout action
+.El

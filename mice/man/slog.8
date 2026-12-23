@@ -1,0 +1,60 @@
+.Dd December 7, 2026
+.Dt SLOG 8
+.Os
+.Sh NAME
+.Nm slog
+.Nd write standard input to rotated log files
+.Sh SYNOPSIS
+.Nm
+.Op Fl d Ar dir
+.Op Fl s Ar bytes
+.Op Fl n Ar count
+.Sh DESCRIPTION
+.Nm
+reads standard input and appends it to
+.Pa current
+in the log directory.
+When the file reaches the size limit it is rotated: the files
+.Pa 0
+to
+.Pa count-1
+hold the older logs, the most recent first, and the oldest is deleted.
+What
+.Pa current
+holds when
+.Nm
+starts counts towards the limit.
+Rotation happens after a block is written, so a file may exceed the limit by up to 4095 bytes.
+.Pp
+.Nm
+adds no timestamps, does not compress and does not speak syslog.
+.Pp
+The options are:
+.Bl -tag -width Ds
+.It Fl d Ar dir
+The log directory.
+The default is the current directory.
+.It Fl s Ar bytes
+The size limit of a file.
+The default is 1048576.
+.It Fl n Ar count
+How many rotated files to keep.
+The default is 10.
+.El
+.Sh EXAMPLES
+A
+.Pa log
+program for a service of
+.Xr serva 8 :
+.Bd -literal -offset indent
+#!/bin/sh
+exec slog -d "/var/log/$SVC_NAME-$SVC_ARG"
+.Ed
+.Pp
+Outside
+.Xr serva 8 :
+.Bd -literal -offset indent
+some-daemon 2>&1 | slog -d /var/log/some-daemon -s 524288 -n 5
+.Ed
+.Sh SEE ALSO
+.Xr serva 8

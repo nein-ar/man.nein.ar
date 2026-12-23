@@ -1,0 +1,250 @@
+=== USE CASES AND CONFIGURATIONS
+===================================
+
+Every use case, build time setting and run time setting that the projects have to keep working: pmusl, MICE (its tools,
+editions and images), the ports with their binary repository, and WLDE. A setting is listed where it is read; what it does
+in depth is the document named beside it. A setting that is only planned says so, and one that is not in the code is not
+here. What is open is TODO.txt.
+
+THE EDITIONS
+------------
+
+An edition is a kernel, a machine and a flavour. The system (cli or wlde, systems/NAME/system) names no kernel;
+kernel/KERNEL/system adds what every system of that kernel has (docs/BUILDING.txt, "Images").
+
+  kernel      machine   cli                         gui (wlde)                       phone
+  linux       amd64     yes: iso, installed,        yes: iso, installed,             no MICE kernel: see below
+                        assembled at boot           assembled at boot
+  linux       arm64     libc and parts build; no    none                             as above
+                        image, no archives
+  fbsd        amd64     yes: iso, installed,        partial: kernel/fbsd/ports/wlde  none
+                        assembled at boot; built    has the layers, release.sh
+                        on the FreeBSD machine      builds the console only
+                        (scripts/fbsd-vm.sh)
+  fbsd        arm64     libc and parts build,       none                             none
+                        mice-check passes in an
+                        emulated guest; no image
+  mice (fat)  amd64     yes: the 79 posix tools of  none: fat programs have no       none
+                        aruu, aruu-box and sh       plugins, no dlopen
+  mice (fat)  arm64     partial: libc builds, the   none                             none
+                        box is not built, the stubs
+                        are assembled and not run
+  openbsd, netbsd, illumos, a 9front-like kernel: tags reserved in pmusl and in ARUU's scripts/tags.sh; nothing builds.
+  phone       arm64     NativePriv (../NativePriv) runs WLDE on Android in an Alpine root under proot, as a dynamic
+                        build with FEATURE_HOST on. It is not a MICE edition and WLDE does not depend on MICE.
+
+PMUSL
+-----
+
+The libc: musl with the kernel as a second axis. Three outputs of one tree, and a program sees one set of headers.
+
+  native      OS=linux or OS=fbsd: the kernel's own numbers, static and dynamic, the base of every port and of the
+              self-host build
+  fat         OS=mice, triple ARCH-mice-*: MICE's numbers, one converter per call, one static file for every kernel
+              (src/mice, scripts/mice; docs/PORTABILITY.txt, docs/LIBC.txt)
+  fat only    cc --kernel=NAME: the fat tree built again with MICE_ONLY=NAME, no dispatch, one kernel (scripts/mice/only.sh)
+
+use cases
+  1  native libc of MICE/Linux and MICE/FreeBSD, amd64 and arm64, static and dynamic
+  2  fat static tools and the box on any kernel: native speed, at most 10% more bytes (tests/size.sh)
+  3  one kernel only from the fat flavour (--kernel=), a smaller file with no second libc build
+  4  kernel interfaces on either kernel by imitation: epoll, inotify, signalfd, timerfd (linux-interfaces), kqueue,
+     procctl, jail, capsicum (fbsd-interfaces), and the BSD library (fts, strl*, readpassphrase)
+  5  heavy threading and allocation: WLDE, ndraw, compilers; mallocng or armalloc
+  6  the installer, rescue and the initrd: small static programs that run before the kernel is known
+  7  NativePriv: Linux arm64 under proot, the same libc as the phone image
+  8  conformance as the merge gate: libc-test through scripts/libc-gate.sh, header symmetry, upstream musl rebases
+  9  cross builds from a host with clang and lld, reproducible output (tests/same.sh)
+
+build time (scripts/config.sh, passed by ninqu.rules as KEY=value words or -D; docs/LIBC.txt)
+  PREFIX BINDIR LIBDIR INCLUDEDIR SYSLIBDIR   where it installs; SYSLIBDIR defaults to /lib
+  KERNEL_SPECIFIC_INCLUDEDIR                  where the kernel's own headers go (lib/include/kernel-specific)
+  TARGET, BUILD                               the triple; kernel and machine come from it (OS, ARCH, SUBARCH)
+  STATIC yes, SHARED auto                     what is built
+  MALLOC mallocng                             the allocator: mallocng, armalloc, oldmalloc; the port's use flag armalloc
+  OPTIMIZE auto, DEBUG no, WARNINGS yes       how
+  KERNEL_HEADERS                              the directory of kernel-specific that holds the headers of the kernel (from the registry)
+  the wrapper                                 pmusl-cc (scripts/lists/wrapper-name) is always built: bin/NAME, with its settings in lib/NAME/conf
+  CC AR RANLIB CFLAGS CPPFLAGS LDFLAGS CROSS_COMPILE LIBCC   from the environment
+  MICE_KERNEL_SPECIFIC=none                   the closed check that libc.a links without a kernel's interfaces
+  CCWRAP_NOLIBC=1                             a libc being built is built with no libc: ccwrap does not give the program to the wrapper
+  fat: scripts/mice/libc.sh DIR [amd64|arm64]; env CC AR RANLIB NINQU HOSTCC, RTLIB (the arithmetic the compiler lacks,
+              arm64) or BUILTINS (compiler-rt/lib/builtins, built by rtlib.sh); the kernels are scripts/lists/kernels, in
+              the order of MICE_KERNELS (src/mice/internal/mice.h); MICE_ONLY, MICE_ONLY_k set by only.sh; the compiler
+              is DIR/NAME (scripts/lists/wrapper-name) with DIR/conf, flags --kernel=NAME, --kernels=A,B and --part=NAME (tools/wrapper.in)
+  fat tests:  tests/check.sh (run on each kernel, all must say ok), size.sh, net.c, scripts/libc-gate.sh
+              (PMUSL_ARGS, LIBC_TEST), FBSD_MACHINE FBSD_VM FBSD_PORT FBSD_MEM of scripts/fbsd-vm.sh for the guests
+  planned:    KERNELS and SPECIALISE=size|speed|native in the conf (docs/PORTABILITY.txt, "SPECIALISE"), not built
+  wrapper:    tests/wrapper_test.sh (a root made on the spot, a compiler that prints how it was run); options --cc= --rtlib=
+              --kernel-specific= --part= --kernel= --kernels=; the conf is lib/NAME/conf (MODE native or fat, CC, RTLIB, CFLAGS,
+              ISYSTEM, IDIRAFTER, LIBDIR, LDSO, KERNEL_SPECIFIC, KERNEL, KERNELS, HEADERS, MACROS, DEFAULT_WORDS, and for fat FATDIR LD
+              EMULATION BRANDS SPECIALISE)
+
+run time
+  kernel      the fat libc finds it at the entry, by how the program was entered (src/mice/arch/crt_arch_*.h: rdi or x0
+              zero on Linux, the argument address on FreeBSD); no variable and no file picks it; native and fat only have none
+  auxv        AT_HWCAP, AT_RANDOM, AT_SECURE, AT_EXECFN and the ids; the vdso (AT_SYSINFO_EHDR) on Linux; the time page
+              of FreeBSD (AT_TIMEKEEP); page size
+  cpu         cpuid once, for the string routines
+  env         LANG LC_ALL MUSL_LOCPATH NLSPATH TZ PATH HOME LOGNAME PWD MSGVERB DATEMSK; LD_LIBRARY_PATH and LD_PRELOAD in
+              the loader, ignored when secure. None of them selects behaviour of the fat layer
+  paths       every file the libc opens is named once in src/common/internal/libc_paths.h (/proc/self, /dev/*, /etc/passwd
+              group shadow hosts services resolv.conf shells localtime, /var/run/nscd/socket, the zoneinfo dirs, the
+              search paths of the loader); a constant, so a moved tree is a rebuild (docs/LAYOUT.txt owns the layout)
+  absence     a call a kernel lacks answers ENOSYS in the fat libc (src/mice/misc/absent.c); a native libc has no symbol
+
+MICE
+----
+
+The tools, the editions and the images (docs/DESIGN.txt, docs/BUILDING.txt, docs/WORKFLOW.txt).
+
+use cases
+  1  desk: MICE/Linux with WLDE on a disk; native upgrades (dtr upgrade, spc), sysinst in the GUI or on the console
+  2  server: the cli system, rats services, static network, headless, packages from a remote
+  3  VM: an image per kernel, as a live ISO, assembled at boot, or installed; serial console (scripts/qemu-serial.py)
+  4  installer: sysinst (console) and wlde-install (GUI) ask the same questions, offline from the media's store
+  5  self-host: Alpine to stage1 to stage2 (scripts/selfhost.sh), then a MICE builds MICE in /src
+  6  a port built by hand: dtr --sandbox, the layers of a kernel, dtr freeze and thaw
+  7  reproducible release: scripts/release.sh, scripts/check-repro.sh, a signed MANIFEST
+  8  a new kernel: kernel/K, a kernel port and its headers, nac_K.c, platform_K.sh, rc.boot.K, pmusl src/K
+  9  the phone: WLDE alone, under NativePriv; MICE is not on it
+
+build time
+  host        make [all|DTR|SPC|NAC|MKISO|MKIMG|SYSINST|man|test]; build.cfg (PREFIX empty, MANPREFIX, RESULT_BASE, CC,
+              CFLAGS, LDFLAGS=-static, SYSINST_LDFLAGS, LDLIBS, AR, ARFLAGS, RANLIB) is turned by scripts/genconfig.sh
+              into result/scripts/mk/{config.set,config.kv,features.h}; nac and the boot media pick their backend by
+              file name through ARUU's scripts/tags.sh (docs/PORTABILITY.txt)
+  toolchain   TOOLCHAIN=aruu|llvm for a command, /etc/toolchain for a system, words cc= c++= cpp= as= ld= ar= (llvm is
+              the default; ccwrap reads both); MICE_KERNEL_SPECIFIC (set by libdmake from a recipe's KERNEL_SPECIFIC)
+              chooses the interfaces the wrapper of the libc offers: all, none, or a directory of lib/include/kernel-specific; MICE_KERNEL_FILES (from
+              KERNEL_FILES) names sources of one kernel
+  target      dtr and spc: --target TRIPLE --libc L --target-id ID --sysroot DIR, or MICE_TARGET_{TRIPLE,LIBC,ID,SYSROOT};
+              MICE_TARGET_NATIVE_FALLBACK=1; dtr sets MICE_KERNEL (linux, fbsd) from the triple for libdmake
+  kernel      kernel/K/vars is sourced by libdmake: KERNEL_PKGTOOLS KERNEL_LIBC KERNEL_NAME KERNEL_GOOS KERNEL_UEVENTS
+              KERNEL_NO_OWNERS KERNEL_TTYS KERNEL_TERM HOST_CC HOST_AR HOST_LD HOST_OBJCOPY (fbsd also KERNEL_CC,
+              KERNEL_PKG_CONFIG); kernel/K/{base,system,boot,live}, kernel/K/ports (layers)
+  packages    --use a,-b, --sandbox, --keep-work, --no-cache, --no-deps, --store, --ports, --rootfs, --force, --conflict,
+              spc --offline; MICE_ALLOW_TAINTED, MICE_HEAVY and MICE_HEAVY_JOBS (libdmake.sh), MICE_PREFIX_MAP
+              (ccwrap, file-prefix-map), CCWRAP_NOSTATIC, CCWRAP_NOGC, CCWRAP_NOLIBC, SPC_ROOT, CC and BUILD_CC (BUILD_CC is designed in TARGETS.txt, not built)
+  images      scripts/image.sh SYSTEM KERNEL [OUT] with STORE, WORK, ASSEMBLE=1, CMDLINE (linux), BOOT_STORE; the disk of
+              a kernel is made by kernel/K/boot (BOOT_TOOLS, boot_name, boot_disk, boot_media, boot_remote);
+              fbsd: FBSD_TREE, FBSD_ROOT, FBSD_VM, FBSD_PORT, FBSD_MEM, FBSD_MACHINE, FBSD_CPUS, FBSD_QEMU
+  checks      scripts/check-layout.sh (every image), check-store.sh, check-repro.sh, check-installer-parity, closure.sh
+  planned     a cross build of the FreeBSD disk from Linux, then arm64 (docs/TARGETS.txt, "first proof")
+
+run time
+  layout      docs/LAYOUT.txt: no /usr, /bin, /lib/include, /users, /var/pkg/{spc,dtr}, /src
+  init        rats: /etc/rc.boot and rc.boot.K (the tag in MICE_KERNEL), /etc/rc.local, tty@.sv instances from KERNEL_TTYS
+  files       /etc/hostname /etc/fstab /etc/kmap /etc/toolchain /etc/spc/remotes /etc/spc/keys /var/pkg/spc/installed.db
+              /var/pkg/spc/system; the live media: /etc/live-system, /etc/live.sh; the MICESTORE partition at /var/cache
+  env         C tools: PATH TMPDIR NO_COLOR CC SPC_REQUIRED_BY SPC_CONFLICT; sysinst: SYSINST_PLATFORM SYSINST_TRACE
+              SYSINST_BIOS_PART; scripts: STORE WORK MICE_KERNEL
+  kernel      linux command line (ro, root, CMDLINE); fbsd loader.conf.local (mfsroot_*, vfs.root.mountfrom)
+
+THE PORTS AND THE BINARY REPOSITORY
+-----------------------------------
+
+A port is ports/CATEGORY/NAME with ndmake.sh or appma, use/FLAG/, files/, patches/ (ports/README.md; the model of
+a package and the layers are docs/TARGETS.txt). One recipe builds for every kernel; what differs lives in a layer
+(kernel/K/ports) or in a KERNEL_* variable of kernel/K/vars, never in a literal.
+
+use cases
+  1  build one port on a host or in the stage root, static, for any distro (ports/README.md)
+  2  build the store and the images of every edition reproducibly and offline (scripts/release.sh)
+  3  install on a live root from a remote or the MICESTORE partition (spc i, ri; sysinst)
+  4  upgrade a live root: flags kept, hashes by inputs (dtr upgrade, spc upgrade, list --outdated)
+  5  a mirror and a public repository with signatures, for users who pin a key and a flag set
+  6  one userland on a new kernel and on arm64: first the fat set, then native archives
+  7  a port on each edition, with its absence said as data and not as a missing file (planned)
+
+build time
+  recipe      NAME VERSION RELEASE SOURCE, KERNEL_SPECIFIC (all, none, a directory name), BUILD_STYLE, use/FLAG/{appma,vars},
+              layers (kernel/K/ports, overlays), freeze files
+  flags       known: armalloc (pmusl), gl (glfw and others), kernel-specific (xz-tools libevent libffi dropbear:
+              off is the MICE target alone), lexers (vis), persist, real; one flag set makes one archive
+  identity    the hash holds the recipe, files, flags, libdmake, kernel/K/{vars,base} and the hashes of dependencies;
+              the target id (t- and the first 8 bytes of blake3 of triple and libc) is in it, and is no name of anything
+  archive     NAME+VERSION-RELEASE@TARGET-DIGEST.spc.tzst, TARGET a triple, the fat triple of a machine or all
+              (docs/TARGETS.txt); the MANIFEST of a directory is made by spc index [--key SECKEY]
+
+run time
+  remotes     /etc/spc/remotes (name url key), /etc/spc/keys, spc rs; the manifest is cached by name; signify over MANIFEST,
+              blake3 of each archive, files hashed as installed (docs/BUILDING.txt, "Updates, remotes and USE flags")
+  selection   spc takes, of a name, the archive of the root's triple, then the fat one of its machine, then all (repo.c);
+              the root's triple is in /var/pkg/spc/target, --target TRIPLE says another and is refused on a root of one; USE flags come from
+              the system file, --use and the installed record; spc alternatives picks one provider of a path
+  fat set     one archive for every kernel is not built: today a fat program is a script (scripts/onefile.sh,
+              scripts/mice/box.sh) outside dtr; the repository, the index and spc already hold fat archives (all of the
+              machine's kernels) and data archives (all). dtr makes the second (ARCHIVE=all), not the first (docs/TODO.txt)
+  repository  REPO/TRIPLE/, REPO/ARCH-unknown-mice/, REPO/all/, each with its MANIFEST, meta/ and icons/; the index is keyed
+              by (name, target, use); a mirror may hold some of the directories
+  rule        a package is published for an edition only when it was built and tried there; a port that is not on FreeBSD
+              yet is untried in TODO.txt, and the cases it needs are in the section below
+
+WLDE
+----
+
+The desktop, in scratchpad_and_references/wlde. Portable to Linux, the BSDs and other Unix; it does not depend on MICE and
+MICE does not depend on it. Its own documents are in its docs/: running.md has every variable in a table, design.md the
+structure and the reasons, system.md the porting rules, and namespace.md the files.
+
+use cases
+  1  console desktop on bare metal: wlde-dm, greeter, session, kms, wlde-launch for the VT, setuid wlde-as and chkpw
+  2  a session by hand on a terminal (wlde-launch wlde-session)
+  3  nested in another desktop (scripts/run-nested.sh, WLDE_SCREEN=wayland:WxH)
+  4  headless test session (the peer: screen, record: input, wsys/windows as text; WLDE docs/running.md)
+  5  the phone: peer: screen to the Android surface, hostd and droid, the handheld form at 1440x3040 scale 4
+  6  a foreign Linux (dynamic, glibc or musl) and the BSDs; OpenBSD and NetBSD with wscons and no drm
+  7  standalone Wayland clients on another desktop (make standalone, never installed)
+  8  Wayland and D-Bus programs inside it (the gateway, wlde-dbus, optional)
+  9  a remote namespace (nsx over ssh), the namespace as a filesystem (nsmount), scripting (wlde-9p)
+  10 several people: sign in, lock, drives and media, network, sound, power, notifications
+  11 a boot with no screen (wlde-debug); a tablet with desk and handheld forms and a turned panel (WLDE_TURN)
+
+build time (build.cfg, each setting from the environment; FEATURE_X is 1, 0 or auto, and WITHOUT_X says what is lost)
+  paths       PREFIX SYSSHAREDIR SYSCONFDIR MEDIADIR ASDIR (MEDIADIR and ASDIR are fixed into the setuid programs)
+  toolchain   CC CFLAGS LDFLAGS (static by default) LDLIBS AR ARFLAGS PKG_CONFIG PKG_CONFIG_FLAGS, OS and ARCH (the
+              tags, guessed from $CC), FONT_ENGINE (taken from ndraw), ARUU_SRC or an installed ninqu, RUN_TARGET (cross), DESTDIR
+  features    FONTCONFIG WAYLAND KMS FB (default 1) LIBINPUT LIBPNG LIBJPEG LIBWEBP FFMPEG SHADOW KEVENT EPOLL KHEADERS
+              HOST (default 1) PIPEWIRE PULSE SNDIO ALSA DBUS (default 0); FEATURE_PROGRAMS drops the programs of a
+              feature that is off
+  required    ndraw, ndfont, a C99 compiler and ninqu; the rest is optional
+  targets     make, install, standalone, test, clean, and the NativePriv root build; the scripts that run them are in WLDE
+
+run time (docs/running.md has the tables)
+  namespace   NS, else WLDE_RUNTIME_DIR/ns; the directory is 0700 and checked
+  session     WLDE_PROFILE (session or greeter), WLDE_SCREEN (kms[:DEV], wayland:WxH, peer:SOCK, WxH, fb), WLDE_INPUT (none,
+              record:PATH, devices), WLDE_TURN (90, 180, 270), WLDE_SESSION_START, WLDE_DEBUG
+  directories WLDE_{CONFIG,CACHE,STATE,DATA}_HOME, WLDE_RUNTIME_DIR, WLDE_{DESKTOP,DOWNLOAD,PICTURES,TEMPLATES,HOMES}_DIR,
+              WLDE_PREFIX, WLDE_SYSTEM_SHARE, WLDE_SYSTEM_CONFIG, WLDE_HOME_FOLDERS; wlde-session maps XDG into them
+  drawing     NDRAW_BACKEND, WLDE_FONTS (_BOLD _ICON _RANGE), WLDE_FONT (_BOLD _ICON), WLDE_CURSOR_THEME, WLDE_IMAGE,
+              WLDE_VIDEO, WLDE_AUDIO_BACKEND
+  host        WLDE_HOST_SOCKET, WLDE_DROID_SOCKET, WLDE_HOST_WAYLAND_DISPLAY, IWD_CONTROL_SOCKET, WPA_CONTROL_DIR,
+              WPA_SUPPLICANT_IFACE, ALSA_CONFIG_DIR
+  other        WLDE_AS_UID, WASM_JIT, THREADS, the scripts' WLDE_RUN, WLDE_NESTED_CAPTURE, WLDE_NESTED_FULLSCREEN, SIZE, FORM
+  files       kept settings in statedb layers (share/statedb, the system's wlde/statedb, the person's, statedb.d, then the
+              variable WLDE_OWNER_FILE); wlde/environment (system, then person); wsys/{theme,scale,form,motion},
+              audio/backend, input/backend, session/start
+  kernel      screen and input backends chosen at run time (drawd presenters; evdev, libinput, wscons); the handheld form
+              is a run time form (wsys/form), not a build tag
+
+WHAT EVERY CHANGE MUST KEEP WORKING
+-----------------------------------
+
+A change is checked against the combinations it can touch, by running them (docs/WORKFLOW.txt for the order).
+
+  pmusl     native linux amd64 and native fbsd amd64 (libc-gate.sh, no new failure); the fat libc on both kernels
+            (check.sh says ok on each); cc --kernel=K beside the fat one; arm64 builds; mallocng and armalloc;
+            a change to a number, a flag or an errno is read in all three outputs
+  tools     dtr, spc, nac, ninqu build on the host; the second build does nothing; both nac backends; libpkg tests;
+            an unknown kernel is an error and never a quiet linux
+  ports     a recipe builds for linux and fbsd from one file; flags on and off give two archives that both install;
+            check-store.sh per target; check-repro.sh for what it already covers
+  images    cli and wlde on linux, cli on fbsd, each installed and assembled at boot; check-layout.sh passes on each;
+            sysinst and wlde-install ask the same questions (check-installer-parity)
+  repo      a store with two targets installs each on its own kernel and never the other's archive; a signed MANIFEST
+            verifies; an unsigned remote is refused when a key is given
+  wlde      the headless test suite; all features off and each on; the
+            desk form and the handheld form at 1440x3040 scale 4; static on MICE and dynamic on a foreign Linux; BSD
+            builds; a build with no MICE installed
+  phone     the NativePriv build of WLDE for arm64, which has no MICE under it

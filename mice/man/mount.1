@@ -1,0 +1,36 @@
+.Dd December 23, 2026
+.Dt MOUNT 1
+.Os aruu
+.Sh NAME
+.Nm mount
+.Nd mount a filesystem
+.Sh SYNOPSIS
+.Nm mount
+.Op Fl B
+.Op Fl a
+.Op Fl n
+.Op Fl o Ar str
+.Op Fl t Ar str
+.Ar source
+.Op Ar target
+.Sh DESCRIPTION
+.Pp
+.No mount a filesystem to the directory tree
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl B
+.Pp
+.No specify option flag
+.It Fl a
+.Pp
+.No print or show all entries
+.It Fl o Ar str
+.Pp
+.No mount options; loop or loop=dev mounts a file through a loop device
+.It Fl t Ar str
+.Pp
+.No sort or specify timestamp
+.It Fl n
+.Pp
+.No print line numbers or counts
+.El

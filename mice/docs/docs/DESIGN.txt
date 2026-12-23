@@ -1,0 +1,313 @@
+=== HOW MICE'S TOOLS ARE BUILT, AND WHY
+=======================================
+
+The structure of the tools that build, package, install and assemble a system, the contracts between them, and the reasons
+for each choice and the alternatives left, for whoever changes them. How to use them is BUILDING.txt and WORKFLOW.txt. What
+the other documents own is not repeated here: systems, kernels, flags, layers and cross building are TARGETS.txt, the libc
+is LIBC.txt, one system on every kernel is PORTABILITY.txt, where files live on a running system is LAYOUT.txt, the
+declaration grammar is DECL.txt and the aims are GOALS.txt. The tool a project builds with, ninqu, lives in ARUU and its
+design is in ARUU's README, section NINQU. What is open is TODO.txt.
+
+THE SHAPE
+---------
+
+Six small programs and a few scripts, each with one job, in the manner of Bell Labs.
+
+  ninqu     builds the tools themselves, from a rules file (ARUU's, below)
+  libpkg    the library dtr and spc share: packages, their database, the graph, archives
+  dtr       builds a port into an archive and installs it, from the ports tree
+  spc       installs, removes and queries archives, and makes a root from a package list
+  nac       runs a command in a view of the system as an ordinary user
+  mkiso, mkimg, sysinst
+            assemble a system into a boot image or onto a disk
+
+The split between dtr and spc is deliberate. dtr knows recipes and builds; spc knows archives and a root and never builds.
+Asking dtr to list or remove what is installed is an unknown command, not a second implementation that can drift from spc's:
+dtr hands it over. The two share their command line (libpkg's clicmds.h, so the names, letters, options and help are written
+once) and their answers (query, view and plan code of libpkg), so a list means the same in both.
+
+Why C and so few tools. The tools run on a host that has nothing but a C compiler and ar, as an ordinary user, and write
+into a directory they are given, so a rootfs builds without touching the host root. Only sysinst writes a disk. Only ninqu,
+dtr, spc and nac (with mkiso and mkimg) build on the host; everything else builds in a MICE root with dtr, against musl.
+
+NINQU AND THE MAKEFILE
+----------------------
+
+The Makefile of a project is a shim: it compiles ninqu from ARUU's source and forwards the target to it, and the rules are
+ninqu.rules. The reasons for ninqu (an s-expression rules file, templates of whole rules and of the clauses that rules share, depfiles a rule asks for, a ninja backend and its own scheduler)
+and its forms are ARUU's README. What MICE adds is that build.cfg is the one file of settings, scripts/genconfig.sh turns it
+into result/scripts/mk/config.set, config.kv and features.h, and everything downstream of it is generated and safe to delete.
+There is no autoconf and no gmake here: hell, shin and qm4 (ARUU) replace autoconf, gmake and m4 for ports that need them.
+
+LIBPKG
+------
+
+libpkg is the model of a package, written once and read by dtr, spc, the image scripts and sysinst, so they agree on what a
+package, a system and a root are. It is shaped by memory, not by a framework.
+
+- Strings are blobs (blob.h: a pointer and a length, not nul-terminated, owning nothing), and the long-lived ones are interned
+  as atoms (atom.h): equal content gives the same pointer, so fields compare by pointer and a package record is small. Memory
+  of a run lives in arenas (arena.h): a bump allocator freed whole, with no per-object free, which is why the tools do not leak
+  and do not need to track an object's owner.
+- A package is a record with its name, version and release, its dependencies and provides, its files and its facts. A
+  dependency has a kind written '/', '>', '.' or '!' (package.h): '/' is linked in, '.' runs while building, '>' is needed when
+  it runs, '!' replaces. A name means one set of inputs (see below), so what is satisfied is presence, with one exception: a
+  recipe may say the least release of a dependency it needs (deps.NAME.release, ports/README.md). index.c gives it the
+  version the dependency's recipe has and refuses a release above its own; the record carries it as name+version-release in
+  the dependency word (deps.c, the form package names have), the installed database writes the same word in its name, and
+  the graph treats an installed package older than that as not installed, so dtr builds it first and spc takes a newer
+  archive or says there is none. A name planned or installed for the first dependent is asked again by each later one, so
+  the strictest release any of them names decides. graph.c walks dependencies and plan.c orders a build or an install.
+- The installed database (db.c, at var/pkg/spc/installed.db of a root) and the ports index (index.c) are read and written
+  whole through binio.h: a temporary file in the same directory, fsync, rename, so a reader sees the old or the new. Every
+  caller checks the result of loading, because a parse failure that looks like an empty database would erase every record when
+  saved. An index cache older than the code reads as no cache and is made again. A database is held under an exclusive flock
+  of its own file (lock.c) for the length of one operation.
+- An archive (archive.c, tarw.c) is a zstd tar with an embedded manifest. Its digest, BLAKE3, is over a canonical list of
+  entries, not over the tar's bytes, so the tar and zstd versions do not matter. The tar is written by libpkg itself with one
+  time for every file (1980-01-01, the first a FAT partition can hold), owner root and no host names, and a file seen before
+  under another name a hard link, so the same files give the same bytes anywhere (WORKFLOW.txt, "Same bytes twice").  The package is
+  written by libpkg and not by the system's tar so that nothing of the machine reaches it.
+- A repository (repo.c) is a directory of archives with a MANIFEST of stanzas, signed in OpenBSD signify's files
+  (BUILDING.txt, "Updates, remotes and USE flags"). The signature covers every archive through the digests the manifest lists,
+  and spc checks every file's hash as it installs, so a remote is believed through one signature and not through each
+  download.  The format is signify's, which ARUU has, so no new key format exists. A repository is one such directory for
+  each target (TARGETS.txt, "What an archive is for"). Why it is built so: a name needs the target readable and in one
+  piece, so it is TRIPLE after an @, which neither the version nor the triple holds, and the digest is the last word;
+  the index keeps every (name, target, use) and shows a root one of them, because spc, graph.c and the queries all read
+  one package for a name; the directory of a target is a plain directory, not a signed list of directories, because each
+  MANIFEST is signed already and a mirror that swaps one for another's serves archives the root refuses by target; a
+  stanza with no target is left out, there is no wildcard for an archive that does not say what it is for.
+- A system (system.c) and a target (target.c: triple, kernel tag, libc) are read here, so a system definition means the same to
+  every tool (TARGETS.txt, DECL.txt). decl.c is the declaration grammar, which WLDE vendors for its own manifests.
+- alt.c is the alternatives table: for a group of packages that provide one public path, which one is live.
+
+The hash of the inputs (dtr's input.c and identity.c, held in a package's record): a package's identity is the BLAKE3 of its
+recipe (ndmake.sh), appma, files/ and use/, libdmake and what the kernel hands the recipe (kernel/NAME base and vars, its layer
+of ports), the target and its flags, its sources by content, and of everything it links or runs while building. What a
+package was built with is a fact about it and lives in the package and the database, never in /etc (TARGETS.txt, "Packages say
+what they are"). The base set hashes without itself, so two of the base changed at once do not wait on each other. The cost is
+rebuilding (a new musl rebuilds everything); the gain is that a name is one set of inputs, a change under a package renames it,
+and building on a dependency installed from other inputs is refused. The alternative, a version number the maintainer bumps,
+fails the first time someone forgets, and the whole reproducibility aim rests on that never happening. The archive's name
+carries the digest, so an archive found by name is the right one.
+
+DTR
+---
+
+dtr turns a port into an archive. A port is a directory under ports/CATEGORY/NAME with a recipe, ndmake.sh, and an appma
+(ports/README.md has the format). dtr resolves what to build (the dependency graph, the flags, what is installed), runs the
+recipe, hands the result to libpkg to package and to spc to install.
+
+- The build style is libdmake, a shell library (ports/pkgtools/libdmake.sh and libdmake/*.sh) the recipe is sourced into. It
+  looks at the source and decides which build system (configure, cmake, meson, make), which flags (by reading --help) and which
+  environment, and writes each decision as shell commands that one runner runs (_steps); the commands and the source hashes
+  are recorded in the package, shown by "info" under "built from". Why a shell library and not a table of build systems in C:
+  a recipe is the place a porter fixes a package, and a fix is a line of shell next to the recipe. Why record the decisions:
+  a build that decides again each time is not reproducible, so "dtr freeze PORT" pins sources, dependencies and commands in
+  two files (frozen, frozen.sh) and a frozen port runs what was recorded (TARGETS.txt, "Freezing").
+- A recipe declares what it needs by kind ('/', '.', '>'). dtr installs the declared dependencies and the base into the build
+  root, so a build sees what it declared. A build that sees more finds libraries that no appma names, which is the failure the
+  sandbox exists to show.
+- Caching is by the digest in the archive's name: an archive made from the same inputs is taken and nothing is built, an
+  archive found by name, version and release alone is taken only when the tree cannot make a digest (BUILDING.txt). The store is
+  the cache: dtr keeps var/pkg/dtr/cache and a local directory (STORE) can supply prebuilt archives.
+- Taint. A package is clean when a musl toolchain built it in a musl userland. libdmake.sh refuses to build otherwise, because
+  a compiler that does not target musl, or another libc's loader visible to the build, lets host headers and libraries leak in.
+  MICE_ALLOW_TAINTED=1 builds anyway and the package carries var/pkg/taint/NAME; spc bootstrap lists it at the end and mkiso
+  refuses a rootfs with one (BUILDING.txt, "Tainted packages").
+- The sandbox (sandbox.c, dtr --sandbox) builds in a view: spc view makes a tree of hard links of the base and the declared
+  dependencies alone, nac mounts it read-only over the top folders (dev, etc, proc, run, sys, tmp and var are the build's own),
+  and the build runs there. A port that needs something it did not declare then fails where it can be seen. It is the way to
+  find what a recipe forgot to say, and it will be the default (TODO.txt). It is not nac's general use (BUILDING.txt, "NAC").
+- dtr freeze, thaw, repackage (package the live files of an installed package again) and overlay (add a layer of ports over the
+  tree, TARGETS.txt, "Layers") are its other commands.
+- Times (libpkg timing.c, dtr buildlog.c, spc install.c): each step of a package (fetch, build, package, install) is timed on the
+  machine that runs it, wall and cpu, and kept in var/pkg/dtr/times of that root, a few of each step (TIMING_KEEP, the newest), so
+  the file is as long as the ports are and no longer. A measurement becomes a cost that does not name the machine: the work in
+  seconds of the reference compile (dtr bench scores a machine at 100) and the part of it that ran side by side, fitted from wall
+  against cpu and the width of the machine that made it. A machine says its own time from its score and width: work / score *
+  (serial + parallel / jobs). The estimate of a step is the median of its costs, with their spread, and a plan shows the sum with
+  the quadrature of the spreads ("about 4m, give or take 40s"). Every measurement keeps what was expected before it was made, so
+  "dtr times" says how far off the estimates are, and a build ends with "took 9s, estimated 7s (+2s)". spc index writes the costs
+  into each stanza of the MANIFEST (time-build: work parallel spread count), outside the archive, which stays reproducible, so a
+  machine that only fetches a package still knows how long its rebuild takes; its own measurements win over a remote's. A machine
+  not yet scored keeps its times by "-" and says so; dtr bench gives them to the machine that ran them, so none is lost to the bench
+  being run late, and none is estimated from before it (timing_adopt).
+- Output (libpkg view.c, libdmake.sh msg): what dtr, spc and a recipe say of a package is one line, "[name] text", warnings and
+  errors the same with their word, coloured only where it is seen (NO_COLOR turns it off, MICE_COLOUR=1 keeps it through the
+  pipe of a log). Why a package is built again is a tree of names under it (itself, linked, build, base), without the hashes.
+  What --no-deps takes as installed though the tree has moved on is one line a package.
+- Logs (dtr buildlog.c): a build's stdout is kept in var/pkg/dtr/log/<name>.log and its stderr in <name>.err, and it ends with
+  both paths and their lines, "[214]", with those of them that look like something went wrong, "[31[3]]" (on stdout only
+  the unmistakable ones, a configure saying there what it did not find): a build that goes on
+  after a failing sed is otherwise read by nobody. -q shows the paths to follow and not the output.
+
+SPC
+---
+
+spc installs archives. It extracts and verifies them, keeps the installed database, and builds a whole root from a package list
+in one pass (bootstrap.c), which is how an image's root is made.
+
+- Install (install.c) verifies the archive's digest, extracts into a temporary place of its own (a guessable name could be a link
+  planted by someone else, and spc runs as root), moves files, runs the hooks of the events pre-install and post-install (HOOKS below), and records the files and the facts. An upgrade removes the files the new archive dropped.
+- File conflicts are never silently resolved. spc reports every colliding path and follows a policy: ask on a terminal, replace
+  with --conflict replace, abort otherwise. A package that wants to give up a file another takes over is a replacement ('!').
+  Why: a package manager that overwrites quietly makes the same system on two machines different.
+- Alternatives (alt.c, libpkg alt.c): packages that compete for one public path declare a group ("provides.group"), and spc keeps
+  one provider live at that path as a link into a private slot, switched by "spc alternatives". Why links into a slot and not
+  a rename of files: removing one provider must leave the other whole, and the choice must survive an upgrade of either.
+- Removal drops a package's files in reverse order, keeps configuration files on request, re-syncs each affected alternatives
+  group, and drops the package from its dependencies' required_by. A package asked for directly has an empty required_by; one
+  pulled in names who pulled it, so autoremove (orphans) is a walk and not a guess.
+- Upgrades live in dtr and spc (libpkg), no wrapper tool: dtr upgrade plans every outdated package together and builds, spc
+  upgrade installs newer archives. An installed package is outdated when its hash is not what the tree makes.
+- Remotes (get.c, avail.c): spc never builds, so it reads archives from the cache, the store, --store, a store mount, and with
+  the switch r from remotes. The switch r is explicit so that a missing local archive says so and does not fetch silently.
+- spc view makes a tree of hard links of chosen packages (dtr's sandbox), and spc system prints a system resolved, each statement
+  with the system it came from. A root records the resolved system it was made from, so drift can be told.
+- A package's flags in a system file: TARGETS.txt and DECL.txt.
+
+HOOKS
+-----
+
+Policy that is not the tools' job is a hook: an executable file for an event, run by dtr and spc through one runner
+(libpkg hook.c, the contract in hook.h; a hook that fails stops what it comes before, in pre-install, pre-remove, stale, built and settings, and only warns in post-install and post-remove, the files being moved already). The tree's are ports/pkgtools/hooks/EVENT/NAME, run in name order for every package; a
+port's own is ports/CAT/PORT/hooks/EVENT, run after them; a package's own post-install and post-remove, which libdmake
+writes into the archive, are run by the same runner after the tree's. The environment is NAME, VERSION, RELEASE, INPUT (the
+input hash), OLD_INPUT (the installed one, empty when none), CHANGED (a line "MARK NAME OLDINPUT NEWINPUT" for each
+dependency whose input differs, and a line "recipe", "files", "libdmake", "base", "target" or "flags" for each part of the
+input that does, which the record keeps as "part:" facts), STORE, ROOT and PORTDIR. Exit 0 is handled, exit 3 declined (the
+tool does its own action), anything else a failure, said once with the hook's path and status, and the operation stops.
+stdout is what the event asks for, stderr is the log, DTR_HOOKS=0 runs none (a plain build, which check-repro needs).
+
+dtr has three events. stale runs before a package whose input changed is built: a hook may make the new archive itself, in
+STORE, and print its path; dtr checks that it is an archive of that package whose record has the new input, and takes it as
+built. built runs after a package is built and installed, while its build directory is there (MICE_LINKKIT is its kit of
+links, PKG its staged tree): a hook may keep what it wants in the store beside the archive. linked is asked of a package of
+the closure of the base whose input is the one of its archive (that input cannot take the libc in, a cycle): a hook prints a
+CHANGED line for each file its links took that is not as it was, and nothing when all are. dtr then takes the package as
+stale, in make and upgrade alike, and has the stale hook make its archive again, with OLD_INPUT the same as INPUT, or builds it
+and writes the archive over. spc has pre-install,
+post-install, pre-remove, post-remove and settings; its tree hooks are the ones of --ports (dtr gives it its own when it installs), and none without it.
+
+Relink is such a policy: no C of dtr or spc knows what a link is. ccwrap records the links and headers of a build
+(BUILDING.txt, "Linking again"), the built hook keeps that, the stale hook uses it. dtr only says what changed (CHANGED) and
+offers dtr pack, the one writer of a record, and spc extract, the way back from spc create.
+
+Why hooks: how a change is handled (rebuild, relink, fetch a prebuilt one) is a policy that changes with the system and
+the port, and C that decided it would be changed for each. The tools say what changed and ask; the answer is a file.
+
+NAC
+---
+
+nac runs a command with a directory as its root, as the user who runs it: it unshares a user and a mount namespace, so it needs
+no root and no setuid helper, only a kernel that allows it, and builds the root from named binds (--bind, --ro-bind, --overlay,
+--proc, --dev, --tmpfs, --unshare-net, -pid, -uts, -ipc) torn down when the command ends. An overlay is a union mount, the shape
+of a Plan 9 bind: reads fall through, writes land on a private layer. Entering a whole root, sandboxing one program and running a
+foreign distribution's binary against its libc are one primitive, differing in what the entry list names (the man text at the top
+of cmd/nac/main.c has every option).
+
+Why a tool of our own. chroot needs root. The build wanted one static program of the same language as the rest, needing no
+root and no setuid helper, whose behaviour is the same on every kernel the system runs on, because the stage roots and dtr's
+sandbox depend on it. Why a
+file per kernel: the means differ and the contract does not (PORTABILITY.txt, rules for backends). nac_linux.c is user and mount
+namespaces; nac_fbsd.c is nullfs, tmpfs and devfs mounted in the root and entered by a jail (FreeBSD has no mount namespace, so
+the mounts are the machine's for as long as the command runs, and making them needs root); nac_other.c says it cannot. The
+same facility in WLDE is its libsys ns noun, which builds a program's own namespace the same way.
+
+Runs overlap in one root, and a mount point is in the root while a mount is private to a run, so a run that made a point
+must not remove it from under another that has it mounted (Linux lets the rmdir through and detaches that mount). Every run
+holds an open file description lock on each piece of a point a live run made, taken before the piece has its name (made
+under a temporary one, renamed in place without replacing); a run that finds one held joins it; the last out removes it, and
+a folder that was in the root is nobody's. cmd/nac/nac_test.sh runs overlapping runs against this.
+
+CCWRAP AND THE TOOLCHAIN
+------------------------
+
+cc, c++, cpp, as, ld and ar in a MICE root are one shell script, ccwrap (ports/develop/ccwrap), run by the name it is called as.
+Each is LLVM's unless ARUU's is asked for, in /etc/toolchain for the system or in TOOLCHAIN for a command, both holding words
+(aruu or llvm for every tool, ld=aruu for one, later words win). Why a wrapper and not symlinks: the choice is per tool and
+per system without touching a recipe, a recipe says cc and gets the toolchain that is chosen, the driver is given what a system
+wants of every program (a static link, the c++ runtime of the toolchain, per-section garbage
+collection that kernels with linker scripts turn off), and one place states which toolchain a root has ("ccwrap" alone prints
+it). It is the choice of a toolchain and what a system makes of every program, and no more: what the libc is (its headers, its start files,
+the parts of it and what of a kernel a program is built with) is the wrapper that pmusl installs (docs/LIBC.txt, "The compiler
+wrapper"), which ccwrap calls with the compiler it chose, so that the libc can be used without ccwrap, on any host. The wrapper takes the target from the root, so one toolchain crosses by itself (TARGETS.txt, "Cross building").
+
+Why LLVM by default and ARUU only when asked: LLVM is the compiler that builds everything that must build today, targets every
+kernel and machine MICE names without patches, and has the C++ runtime. ARUU's cc has no c++ and its assembler does not read
+what clang writes, so it is of use on its own sources and hand-written files. A fallback to ARUU when LLVM is missing was left:
+a silent change of compiler is a silent change of what a package is built with, so nothing falls back by itself. The bootstrap LLVM recipe does not depend on ccwrap, which would come
+before the compiler it wraps.
+
+THE STAGE ROOTS
+---------------
+
+Two roots build, and the reason is where the first compiler comes from. Stage 1 is a MICE root made by another system's tools
+(an Alpine minirootfs, whose checksum is verified) that bootstraps LLVM and what a build needs. Stage 2 is made by stage 1 inside
+nac with no other operating system in the way, so every package of it was built by MICE's own toolchain against MICE's own musl,
+in a clean root. Stage 2's dtr cache is the store the images are made from. One root would either carry the host's libraries
+into the first packages or make the first build the proof of itself. Two is the least that closes the loop: the system builds
+the system. A build that fails stops the stage as it is, and the same command resumes, because a stage root is kept and never
+wiped to start over.
+
+Stage 1 is the root a person works in; stage 2 builds packages and images (WORKFLOW.txt). The committed
+tree is exported clean and bound as /src, never the live tree, so a build sees exactly what a commit says
+(scripts/export-src.sh, scripts/stage.sh). stage.sh runs one command in the stage root with every bind, PATH and MAKESYSPATH it
+needs, which is why a nac command is never typed by hand.
+
+IMAGES
+------
+
+scripts/image.sh SYSTEM KERNEL [OUT] makes a disk of a system on a kernel from a store alone, with no compiler and no network
+(BUILDING.txt, "Images"). The script owns what two kernels share: bootstrap a root of the system and the kernel's own with spc,
+check it against LAYOUT.txt, and ask the kernel for the rest. The rest is data of the kernel, kernel/KERNEL/boot, a file the
+script sources that says only how a disk of that kernel is made: its tools (BOOT_TOOLS), where its archives are (BOOT_STORE),
+the disk's name (boot_name), the disk made of the root (boot_disk), and the optional ones (boot_media, boot_list, boot_system,
+boot_clean, boot_root, boot_remote), and the settings a release reads (BOOT_RELEASE_SYSTEMS, BOOT_MACHINE). The signatures are the header of scripts/image.sh. Linux makes an ISO with mkiso, booted by
+limine, whose root is an initramfs with the store beside it; FreeBSD makes a GPT disk with an EFI partition, the kernel's loader
+and a UFS root.
+
+Why one script and a file per kernel. The image part of selfhost.sh was one kernel's disk written into a script that also built
+the stages, and a second kernel had a second script (with its own package builder) that repeated the bootstrap of the root and
+named its own paths. Two copies of the common part are a bug waiting for the day one changes. What differs is the loader, the
+filesystem and the partitions, which is data, so a third kernel adds one file and no branch. selfhost.sh keeps what only the
+stages are. kernel/KERNEL/ holds the rest of what a kernel is to a build: vars (what a recipe is told), base (what every build
+of that kernel has) and its package lists; that is TARGETS.txt's.
+
+The shared media code is shared/bootmedia.c with a backend for a way of booting (bootmedia_initramfs.c, a kernel
+and its initramfs, made on any system) and the paths and settings are shared/mice_paths.h and shared/config.h,
+used by mkiso and mkimg alike, so the ISO and the raw disk image are one assembly with two outputs. sysinst
+partitions a disk, installs packages and configures the result, from a question file and with every answer saved,
+so a failed stage resumes.
+
+RATS
+----
+
+rats (ports/init/rats; upstream cowmonk/rats, a fork of sinit) is the init: origo is pid 1, serva supervises services, svc
+controls it, slog logs. The boot is origo mounting the pseudo filesystems, running /etc/rc.boot, starting serva and sitting in a
+signal loop. rc.boot is one script with the kernel's steps in a file it sources (rc.boot.linux, rc.boot.fbsd), as PORTABILITY.txt
+asks. A service is a directory under /etc/ssv/STAGE/NAME with an executable run, and the dependencies are files: an empty file
+need/X is a hard dependency (serva starts the service only while X runs and stops it when X goes), after/X a soft order, down
+disables at boot. svc -u, -d, -e and -x start, stop, enable and disable, so enabled and running are four independent states.
+
+Why signals. Pid 1 must keep running whatever else fails and must have no protocol to get wrong, so what asks it to end the
+machine is a signal and nothing parses a message: SIGUSR1 powers off, SIGUSR2 and SIGINT (ctrl+alt+del) reboot, SIGTERM goes to
+single user, and SIGCHLD reaps and restarts serva if it died. This is sinit's mapping, which halt in ARUU relies on (it asks init
+and, with -f, the kernel). Everything with a protocol, the control socket /run/serva.sock, is serva's, a process that can be
+restarted. On shutdown origo stops serva (which stops the services), kills what is left, remounts the root read-only and syncs.
+Why files for dependencies and not a unit language: a person reads and changes them with ls and touch, a package ships a service
+as one script with header lines (a .sv file: stage, needs, after, down, nolog, instances, which libdmake installs to the
+directory form), and the supervisor has no parser to get wrong. serva restarts with a growing backoff and pipes a service's
+output to its log script, so a failure is always on disk.
+
+WHERE THE REASONS ARE NOT HERE
+------------------------------
+
+- Systems, kernels, flags, layers, freezing and cross building, and why: TARGETS.txt.
+- The libc, its gate and its kernel layer: LIBC.txt. One system on every kernel and the tag rules: PORTABILITY.txt.
+- Where files live on a running system, and what a package may not do: LAYOUT.txt (the include directory included).
+- The declaration grammar of systems and manifests: DECL.txt.
+- ninqu, the tags, the box and libutil: ARUU's README.
+- WLDE: scratchpad_and_references/wlde/docs/design.md.

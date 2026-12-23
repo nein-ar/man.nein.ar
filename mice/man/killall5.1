@@ -1,0 +1,23 @@
+.Dd December 23, 2026
+.Dt KILLALL5 1
+.Os aruu
+.Sh NAME
+.Nm killall5
+.Nd send signal to all processes
+.Sh SYNOPSIS
+.Nm killall5
+.Op Fl o Ar str
+.Op Fl s Ar str
+.Fl o Ar pid1
+.Sh DESCRIPTION
+.Pp
+.No send a signal to all processes except kernel threads
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl s Ar str
+.Pp
+.No silent mode or print summary
+.It Fl o Ar str
+.Pp
+.No specify output file
+.El

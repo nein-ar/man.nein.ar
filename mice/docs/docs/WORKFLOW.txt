@@ -1,0 +1,101 @@
+=== WORKING ON MICE
+===================
+
+The order of a change to MICE, the scripts that check it, and the release, for whoever changes MICE. How to build a
+system from nothing is in BUILDING.txt.
+
+A CHANGE TO A TOOL (cmd/, ports/pkgtools)
+-----------------------------------------
+
+  make                        builds the host tools
+  ./result/cmd/dev/ninqu/ninqu -f ninqu.rules test
+  ./result/cmd/dev/ninqu/ninqu -f ninqu.rules DTR SPC     one or more rules by name
+
+A CHANGE TO A PORT
+------------------
+
+Commit first. Builds see a clean export of the committed tree, never the live one.
+
+  sh scripts/export-src.sh result/clean4
+  sh scripts/stage.sh dtr --ports /src/ports -y make NAME
+  sh scripts/stage.sh dtr --ports /src/ports times
+
+Packages are built in the root result/rootfs/stage2 (stage 1 is the root that builds it, BUILDING.txt), with the clean
+export bound as /src. stage.sh runs a dtr, spc or nac command there with every bind, PATH and MAKESYSPATH it needs: use
+it, never write the nac command by hand. 'dtr make' installs what a port declares, 'make --no-deps' does not. dtr in the
+stage root is the stage's own: a host-built dtr segfaults there, and a changed dtr is built by 'dtr make --no-deps
+pkgtools'. The store is result/pool ('spc index' after a change) and keeps only each port's current archive.
+Installing 'filesystem' into a live stage root fails on /proc, which is the bind mount.
+
+One dtr at a time builds, cleans or installs in a root: a second says so and waits for the first.
+
+dtr keeps each build's stdout in /var/pkg/dtr/log/NAME.log and its stderr in NAME.err; dtr -q shows where to follow them
+instead of the output. Read the .err counts of a build that passed too. Bump RELEASE
+when a recipe, a patch or a pinned submodule changes. A git source is pinned to a commit
+(VERSION=git:HASH); scripts/pin.sh moves the pins.
+
+THE LIVE TREE IN MICE
+---------------------
+
+For trying a change, never for packages. mice.sh runs any command in the stage root with this repository bound live, in
+the folder it was called from, built by the MICE compiler and libc; a wayland desktop and its GPU are handed in.
+
+  sh scripts/mice.sh                                                  a shell
+  cd scratchpad_and_references/wlde && sh ../../scripts/mice.sh make  WLDE, into its result/
+  sh ../../scripts/mice.sh sh scripts/run-nested.sh                   that build as a session in a window
+
+The libraries are those installed in the root, so a port WLDE needs is installed there first ('dtr make' above).
+
+SAME BYTES TWICE
+----------------
+
+  sh scripts/stage.sh sh scripts/check-repro.sh --ports /src/ports -- NAME...
+
+libpkg writes the archive itself and dtr fixes the locale, time zone, umask and date. What is
+checked and what is open is in TODO.txt, "Reproducibility".
+
+STORE AND IMAGES
+----------------
+
+  sh scripts/selfhost.sh ...          the stages that build the store (BUILDING.txt)
+  sh scripts/image.sh SYSTEM KERNEL   the disk of a system on a kernel, from the store (BUILDING.txt, "Images")
+  sh scripts/check-store.sh           the store matches the recipes
+  sh scripts/check-layout.sh ...      the layout of LAYOUT.txt
+
+THE RELEASE
+-----------
+
+  sh scripts/release.sh TAG NOTES [COMMIT]
+
+It pins WLDE, bumps the package, builds the images of every kernel of the registry (scripts/image.sh; the systems of a
+kernel are BOOT_RELEASE_SYSTEMS in its kernel/TAG/boot, each also assembled at boot) and publishes them. A kernel that this
+machine does not run is built on its machine (BOOT_MACHINE of its boot file: up, down), which must be down. WLDE and MICE must be committed and WLDE
+pushed first. A tag is YYYY.MM.DD.N; the notes file has the form of the last release ('gh release view TAG'). The wlde
+package needs a release bump when neuswc changes. With a COMMIT (one that is pushed) nothing is pinned or bumped: the
+images, and the /src on them, are the tree of that commit, which the packages in the store were built from, and the tag is
+on it however far master has gone. Do not copy these steps into another script.
+
+THE FREEBSD KERNEL (PORTABILITY.txt, "Where each kernel stands")
+--------------------------------
+
+  sh scripts/fbsd-vm.sh new FreeBSD-15.1-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz     once
+  sh scripts/fbsd-vm.sh up
+  sh scripts/image.sh systems/cli/system fbsd /tmp/mice-fbsd.iso
+  scripts/qemu-serial.py /tmp/mice-fbsd.iso 'login: ::root' 'Password: ::' '# ::uname -a'
+  sh scripts/fbsd-vm.sh down
+
+A port alone is rebuilt in the machine's root with 'sh /b/mice/kernel/fbsd/packages.sh /b/mice /b/root PORT' (over
+'fbsd-vm.sh ssh', after sending the changed tree as image.sh does). Every package hash holds libdmake.sh, so a change to it
+rebuilds every port on both kernels before an image is made.
+
+The machine lives in ~/.cache/mice-fbsd (about 7 GB once used) and can be deleted at any time.
+
+NetBSD, which MICE does not build for yet, has a machine to try the libc in, from the amd64 live image and the GENERIC
+kernel set of a release:
+
+  sh scripts/nbsd-vm.sh new NetBSD-11.1-amd64-live.img.gz kern-GENERIC.tar.xz     once
+  sh scripts/nbsd-vm.sh up
+  sh scripts/nbsd-vm.sh ssh 'uname -a'
+  sh scripts/nbsd-vm.sh down
+
+It lives in ~/.cache/mice-nbsd.

@@ -1,0 +1,28 @@
+.Dd December 23, 2026
+.Dt NETCAT 1
+.Os aruu
+.Sh NAME
+.Nm netcat
+.Nd read and write data across network connections
+.Sh SYNOPSIS
+.Nm netcat
+.Op Fl l
+.Op Fl p Ar str
+.Op Fl u
+.Ar host
+.Op Ar port
+.Sh DESCRIPTION
+.Pp
+.No arbitrary data transmission over tcp or udp
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl l
+.Pp
+.No list in long format
+.It Fl p Ar str
+.Pp
+.No preserve file attributes
+.It Fl u
+.Pp
+.No unbuffered output
+.El

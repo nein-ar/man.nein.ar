@@ -1,0 +1,52 @@
+.Dd December 23, 2026
+.Dt INSTALL 1
+.Os aruu
+.Sh NAME
+.Nm install
+.Nd copy files and set attributes
+.Sh SYNOPSIS
+.Nm install
+.Op Fl D
+.Op Fl c
+.Op Fl d
+.Op Fl g
+.Op Fl m
+.Op Fl o
+.Op Fl p
+.Op Fl s
+.Op Fl t
+.Ar source ...
+.Ar dest
+.Sh DESCRIPTION
+.Pp
+.No install copies each source to dest, or into dest when dest is a directory or \-t is given, then applies mode/owner/group; with with \-d, every argument is a directory to create instead
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl c
+.Pp
+.No ignored; accepted for compatibility with older install callers
+.It Fl d
+.Pp
+.No create directories instead of installing files
+.It Fl D
+.Pp
+.No create dest's leading directories before installing
+.It Fl p
+.Pp
+.No preserve source modification and access times
+.It Fl s
+.Pp
+.No strip the installed file's symbol table
+.It Fl o
+.Pp
+.No owner set the installed file's owner (name or uid)
+.It Fl g
+.Pp
+.No group set the installed file's group (name or gid)
+.It Fl m
+.Pp
+.No mode set the installed file's permissions
+.It Fl t
+.Pp
+.No dir install every source into dir
+.El

@@ -1,0 +1,56 @@
+.Dd December 23, 2026
+.Dt CP 1
+.Os aruu
+.Sh NAME
+.Nm cp
+.Nd copy files and directories
+.Sh SYNOPSIS
+.Nm cp
+.Op Fl H
+.Op Fl L
+.Op Fl P
+.Op Fl R
+.Op Fl a
+.Op Fl f
+.Op Fl i
+.Op Fl p
+.Op Fl r
+.Op Fl v
+.Ar source ...
+.Ar dest
+.Sh DESCRIPTION
+.Pp
+.No copy files and directories to a destination
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl i
+.Pp
+.No prompt before overwriting existing files
+.It Fl a
+.Pp
+.No archive mode; equivalent to \-dpR
+.It Fl f
+.Pp
+.No force copy by removing existing destination files
+.It Fl p
+.Pp
+.No preserve file attributes
+.It Fl r
+.Pp
+.No copy directories recursively
+.It Fl R
+.Pp
+.No copy directories recursively
+.It Fl v
+.Pp
+.No verbose mode; show progress
+.It Fl H
+.Pp
+.No specify option flag
+.It Fl L
+.Pp
+.No specify option flag
+.It Fl P
+.Pp
+.No specify option flag
+.El

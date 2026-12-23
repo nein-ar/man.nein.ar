@@ -1,0 +1,31 @@
+.Dd December 23, 2026
+.Dt B3SUM 1
+.Os aruu
+.Sh NAME
+.Nm b3sum
+.Nd compute blake3 checksums
+.Sh SYNOPSIS
+.Nm b3sum
+.Op Fl b
+.Op Fl c
+.Op Fl l Ar str
+.Op Fl t
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No compute and check blake3 message digests
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl b
+.Pp
+.No read in binary mode
+.It Fl c
+.Pp
+.No check blake3 sums from file
+.It Fl l Ar str
+.Pp
+.No \-l length: output digest length in bytes
+.It Fl t
+.Pp
+.No read in text mode
+.El

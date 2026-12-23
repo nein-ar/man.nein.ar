@@ -1,0 +1,39 @@
+.Dd December 23, 2026
+.Dt PING 1
+.Os aruu
+.Sh NAME
+.Nm ping
+.Nd send icmp echo requests
+.Sh SYNOPSIS
+.Nm ping
+.Op Fl c Ar str
+.Op Fl i Ar str
+.Op Fl q
+.Op Fl s Ar str
+.Op Fl t Ar str
+.Op Fl w Ar str
+.Ar host
+.Sh DESCRIPTION
+.Pp
+.No send icmp echo requests to verify network connectivity
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl c Ar str
+.Pp
+.No print count or perform stdout action
+.It Fl i Ar str
+.Pp
+.No interactive mode or prompt for confirmation
+.It Fl s Ar str
+.Pp
+.No silent mode or print summary
+.It Fl t Ar str
+.Pp
+.No sort or specify timestamp
+.It Fl w Ar str
+.Pp
+.No wait for completion
+.It Fl q
+.Pp
+.No quiet mode; suppress output
+.El

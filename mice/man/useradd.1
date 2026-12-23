@@ -1,0 +1,45 @@
+.Dd December 23, 2026
+.Dt USERADD 1
+.Os aruu
+.Sh NAME
+.Nm useradd
+.Nd add a person
+.Sh SYNOPSIS
+.Nm useradd
+.Op Fl G Ar str
+.Op Fl R Ar str
+.Op Fl d Ar str
+.Op Fl m
+.Op Fl p Ar str
+.Op Fl s Ar str
+.Op Fl m
+.Op Fl R Ar root
+.Op Fl d Ar home
+.Op Fl s Ar shell
+.Op Fl p Ar hash
+.Op Fl G Ar group,...
+.Ar name
+.Sh DESCRIPTION
+.Pp
+.No adds name to the account files with the next free id from 1000 and a group of its own of the same id
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl m
+.Pp
+.No make the home from /etc/skel
+.It Fl R Ar str
+.Pp
+.No work in another root
+.It Fl d Ar str
+.Pp
+.No the home, name under the homes folder otherwise
+.It Fl s Ar str
+.Pp
+.No the shell, /bin/sh otherwise
+.It Fl p Ar str
+.Pp
+.No the password as crypt(3) gives it, locked otherwise
+.It Fl G Ar str
+.Pp
+.No the groups the person is put in, apart by commas
+.El

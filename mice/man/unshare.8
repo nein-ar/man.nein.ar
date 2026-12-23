@@ -1,0 +1,40 @@
+.Dd December 23, 2026
+.Dt UNSHARE 1
+.Os aruu
+.Sh NAME
+.Nm unshare
+.Nd run program in new namespaces
+.Sh SYNOPSIS
+.Nm unshare
+.Op Fl U
+.Op Fl i
+.Op Fl m
+.Op Fl n
+.Op Fl p
+.Op Fl u
+.Ar cmd
+.Op Ar args ...
+.Sh DESCRIPTION
+.Pp
+.No run a program with some namespaces unshared from the parent
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl m
+.Pp
+.No specify mode or limit
+.It Fl u
+.Pp
+.No unbuffered output
+.It Fl i
+.Pp
+.No interactive mode or prompt for confirmation
+.It Fl n
+.Pp
+.No print line numbers or counts
+.It Fl p
+.Pp
+.No preserve file attributes
+.It Fl U
+.Pp
+.No specify option flag
+.El

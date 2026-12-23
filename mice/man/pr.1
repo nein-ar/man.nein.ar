@@ -1,0 +1,77 @@
+.Dd December 23, 2026
+.Dt PR 1
+.Os aruu
+.Sh NAME
+.Nm pr
+.Nd print files in pages
+.Sh SYNOPSIS
+.Nm pr
+.Op Fl F
+.Op Fl a
+.Op Fl d
+.Op Fl e
+.Op Fl f
+.Op Fl h Ar str
+.Op Fl i
+.Op Fl l Ar num
+.Op Fl m
+.Op Fl n
+.Op Fl o Ar num
+.Op Fl r
+.Op Fl s
+.Op Fl t
+.Op Fl w Ar num
+.Op Ar +page
+.Op Fl c Fl o Fl l Fl u Fl m Fl n
+.Op Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No write files in pages of 66 lines with a header of the date, the name and the page number, in one column or several. +page starts at that page and a number after a dash prints that many columns
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl a
+.Pp
+.No fill the columns across the page
+.It Fl d
+.Pp
+.No leave a blank line between lines
+.It Fl F
+.Pp
+.No end pages with a form feed
+.It Fl f
+.Pp
+.No end pages with a form feed
+.It Fl m
+.Pp
+.No print one file in each column
+.It Fl r
+.Pp
+.No say nothing of files that cannot be opened
+.It Fl t
+.Pp
+.No leave out header and trailer
+.It Fl h Ar str
+.Pp
+.No name in the header
+.It Fl l Ar num
+.Pp
+.No lines in a page
+.It Fl o Ar num
+.Pp
+.No indent by this many columns
+.It Fl w Ar num
+.Pp
+.No width of several columns
+.It Fl e
+.Pp
+.No read tabs as spaces
+.It Fl i
+.Pp
+.No write spaces as tabs
+.It Fl n
+.Pp
+.No number the lines
+.It Fl s
+.Pp
+.No separate columns by a character
+.El

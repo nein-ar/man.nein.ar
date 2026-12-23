@@ -1,0 +1,24 @@
+.Dd December 23, 2026
+.Dt RESPAWN 1
+.Os aruu
+.Sh NAME
+.Nm respawn
+.Nd restart command on exit
+.Sh SYNOPSIS
+.Nm respawn
+.Op Fl d Ar num
+.Op Fl l Ar str
+.Ar cmd
+.Op Ar args ...
+.Sh DESCRIPTION
+.Pp
+.No run a command and restart it automatically when it exits
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl d Ar num
+.Pp
+.No specify directory
+.It Fl l Ar str
+.Pp
+.No list in long format
+.El

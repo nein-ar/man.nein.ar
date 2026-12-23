@@ -1,0 +1,83 @@
+.Dd December 7, 2026
+.Dt ORIGO 8
+.Os
+.Sh NAME
+.Nm origo
+.Nd RATS init, process 1
+.Sh SYNOPSIS
+.Nm
+.Sh DESCRIPTION
+.Nm
+is the first process.
+It mounts
+.Pa /proc ,
+.Pa /sys ,
+.Pa /dev ,
+.Pa /dev/pts
+and
+.Pa /dev/shm ,
+runs
+.Pa /etc/rc.boot ,
+starts
+.Xr serva 8
+and starts it again whenever it dies.
+It mounts neither
+.Pa /run
+nor
+.Pa /tmp ;
+.Pa /etc/rc.boot
+does, through
+.Xr mount 8
+.Fl a .
+.Pp
+.Nm
+takes no options.
+It is chosen with
+.Ql init=/bin/origo
+on the kernel command line.
+.Sh SIGNALS
+.Bl -tag -width "SIGCHLD"
+.It Dv SIGCHLD
+Reap zombies, and start
+.Xr serva 8
+again if it is gone.
+.It Dv SIGUSR1
+Power off.
+.It Dv SIGUSR2
+Reboot.
+.It Dv SIGINT
+Reboot (Ctrl-Alt-Del).
+.It Dv SIGTERM
+Single-user mode.
+.El
+.Sh SHUTDOWN
+To power off or reboot,
+.Nm
+stops
+.Xr serva 8
+and with it every supervised service, runs
+.Pa /etc/rc.shutdown ,
+kills the processes that remain, remounts the root read only and syncs.
+.Pp
+Single-user mode stops
+.Xr serva 8 ,
+runs
+.Pa /etc/rc.single
+if it exists, else
+.Pa /bin/sh ,
+and starts
+.Xr serva 8
+again.
+.Sh FILES
+.Bl -tag -width "/etc/rc.shutdown"
+.It Pa /etc/rc.boot
+Run once at boot, before services start.
+.It Pa /etc/rc.shutdown
+Run on power off and reboot.
+.It Pa /etc/rc.single
+Run for single-user mode.
+.El
+.Sh SEE ALSO
+.Xr serva 8 ,
+.Xr slog 8 ,
+.Xr svc 8

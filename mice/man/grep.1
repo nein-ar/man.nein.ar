@@ -1,0 +1,95 @@
+.Dd December 23, 2026
+.Dt GREP 1
+.Os aruu
+.Sh NAME
+.Nm grep
+.Nd search files for a pattern
+.Sh SYNOPSIS
+.Nm grep
+.Op Fl E
+.Op Fl F
+.Op Fl H
+.Op Fl c
+.Op Fl e Ar file
+.Op Fl f Ar file
+.Op Fl h
+.Op Fl i
+.Op Fl l
+.Op Fl n
+.Op Fl o
+.Op Fl q
+.Op Fl s
+.Op Fl v
+.Op Fl w
+.Op Fl x
+.Ar pattern
+.Op Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No grep searches the named input files for lines matching the given pattern if no files are named, or a file is \-, standard input is searched by default, matching lines are written to standard output
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl E
+.Pp
+.No interpret pattern as an extended regular expression
+.It Fl F
+.Pp
+.No interpret pattern as a list of fixed strings separated by newlines
+.It Fl H
+.Pp
+.No always print the file name with matching lines
+.It Fl e Ar file
+.Pp
+.No specify a pattern to match; may be given multiple times
+.It Fl f Ar file
+.Pp
+.No read patterns from file, one per line
+.It Fl h
+.Pp
+.No never print file names with matching lines
+.It Fl c
+.Pp
+.No print only a count of matching lines per file
+.It Fl l
+.Pp
+.No print only the names of files with at least one matching line
+.It Fl n
+.Pp
+.No prefix each matching line with its line number within its file
+.It Fl q
+.Pp
+.No quiet mode; exit immediately with status 0 on first match and write nothing
+.It Fl i
+.Pp
+.No perform case\-insensitive matching
+.It Fl o
+.Pp
+.No print only the matching parts of a line, each on a line of its own
+.It Fl s
+.Pp
+.No suppress error messages about nonexistent or unreadable files
+.It Fl v
+.Pp
+.No invert the sense of matching to select non\-matching lines
+.It Fl w
+.Pp
+.No match only whole words
+.It Fl x
+.Pp
+.No match only whole lines
+.El
+.Sh Exit status
+.Bl -tag -width Ds
+.It 0
+.Pp
+.No one or more lines matched in at least one file
+.It 1
+.Pp
+.No no lines matched in any file
+.It 2
+.Pp
+.No an error occurred
+.El
+.Sh See also
+.Xr awk 1 ,
+.Xr sed 1

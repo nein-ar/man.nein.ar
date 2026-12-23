@@ -1,0 +1,39 @@
+.Dd December 23, 2026
+.Dt GZIP 1
+.Os aruu
+.Sh NAME
+.Nm gzip
+.Nd compress or decompress files
+.Sh SYNOPSIS
+.Nm gzip
+.Op Fl 1
+.Op Fl c
+.Op Fl d
+.Op Fl f
+.Op Fl k
+.Op Fl n
+.Op Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No with no files, reads standard input and writes standard output compressing replaces each file with file.gz; decompressing reverses that. only single\-member gzip streams are read back. the long names of other gzips are taken for their letters: \-\-stdout and its alias \-\-to\-stdout, \-\-decompress and its alias \-\-uncompress, then \-\-force, \-\-keep, \-\-no\-name, \-\-fast and \-\-best
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl c
+.Pp
+.No write to standard output, keep the input file
+.It Fl d
+.Pp
+.No decompress instead of compress
+.It Fl f
+.Pp
+.No accepted for compatibility, no effect
+.It Fl k
+.Pp
+.No keep the input file instead of removing it
+.It Fl n
+.Pp
+.No omit the original file name from the header
+.It Fl 1
+.Pp
+.No accepted for compatibility, no effect (stored blocks only)
+.El

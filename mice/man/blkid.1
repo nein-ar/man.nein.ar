@@ -1,0 +1,31 @@
+.Dd December 23, 2026
+.Dt BLKID 1
+.Os aruu
+.Sh NAME
+.Nm blkid
+.Nd print block device attributes
+.Sh SYNOPSIS
+.Nm blkid
+.Op Fl L
+.Op Fl U
+.Op Fl o
+.Op Fl s
+.Op Ar device ...
+.Sh DESCRIPTION
+.Pp
+.No blkid locates and prints attributes (such as uuid, volume label, and filesystem type) of block devices or partition images
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl o
+.Pp
+.No specify output format (full, value, export)
+.It Fl s
+.Pp
+.No only show specified tag (e.g. UUID, LABEL, TYPE)
+.It Fl U
+.Pp
+.No print UUID only
+.It Fl L
+.Pp
+.No print volume label only
+.El

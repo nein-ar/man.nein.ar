@@ -1,0 +1,113 @@
+=== WHAT MICE IS, WHAT IT AIMS AT, AND HOW
+==========================================
+
+The identity of MICE and of the projects it is made of, their goals and ambitions, and the method every one of them
+follows. Read it first; the other documents say how each part is built.
+
+WHAT IT IS
+----------
+
+MICE is a Unix-like operating system built from source by its own small C tools. It is one system on every kernel: the
+same commands, files, services, desktop and installer whether the kernel is Linux, FreeBSD or another, and a person
+does not meet the difference. It is made of projects that each stand alone and are first class on MICE:
+
+- MICE itself: the ports tree, the declarations of systems, and the tools that build, package, install and assemble
+  them (dtr, spc, nac, mkiso, mkimg, sysinst), with their build tool ninqu.
+- musl, MICE's own fork: the one libc, on every kernel, correct first (docs/LIBC.txt).
+- ARUU: the userland, the shell and the tools, from sbase and ubase made complete, and ninqu, hell, shin and qm4,
+  which replace make, autoconf, gmake and m4.
+- rats: the init and the service supervisor.
+- WLDE: the desktop, whose programs speak files in a session namespace, in the manner of Plan 9's rio. It runs on any
+  Unix; MICE is its home, never its dependency.
+- ndraw: the drawing stack (images, fonts, presenters on a screen, the GPU) that WLDE draws with.
+- NativePriv: WLDE on an Android phone, as a desktop of the phone.
+
+WHAT IT AIMS AT
+---------------
+
+In order: when two aims meet, the earlier wins.
+
+1. Correct. A program does what its standard and its documentation say, on every kernel and machine. The libc is
+   never less accurate than musl. A failure is returned and said once, with what failed and why; nothing fails in
+   silence.
+2. Simple. Small programs and libraries, each with one job, in the manner of Bell Labs and 9front. No second copy of
+   anything, no shim for an old form, no migration hook, no compatibility kept for its own sake, no technical debt
+   taken on to finish sooner.
+3. Portable. Every facility is a contract with a file per implementation: per kernel, per machine, per protocol, per
+   library. A new kernel is new files, never a change to what is common. Nothing depends hard on one kernel, one
+   display system, one library or one daemon: a facility always has an implementation that needs nothing else.
+4. Fast. Never slower than what it replaces, on any hardware, and measured before it is claimed.
+5. Its own. What is heavy or decides the system's shape is written here: the libc's allocator, the drawing stack and
+   its fonts, the image format, the build tools, the init. What is taken from elsewhere is a port, kept close to its
+   upstream, and optional where it can be. Permissive licences are preferred (ISC, 0BSD); GNU tools are not needed
+   to build anything, and we despise and avoid them.
+6. Text and files. State, configuration and the talk between programs are text files: a program's state is files it
+   serves, a desktop session is a namespace of files, a system is a declaration. A namespace says what a program can
+   reach, as in Plan 9; there is no separate sandbox bolted on.
+7. Reproducible. A system is a declaration, a package says what it was built from and with, and the same inputs give
+   the same bytes.
+8. Good to use. A person's experience decides over matching any other system; the look of the desktop is made in one
+   place.
+
+THE AMBITIONS
+-------------
+
+- Every kernel worth running: Linux and FreeBSD now; NetBSD, OpenBSD next; then kernels that are not
+  Unix (Plan 9/9front, etc). The libc carries each one, and nothing above it changes.
+- Every machine: amd64 now; arm64, riscv64 and the others the libc knows, built by cross building from any host.
+- A libc that is the most correct there is and as fast as any: musl's correctness with an allocator that beats
+  mimalloc and rpmalloc (armalloc) and routines that are never slower than musl's.
+- A desktop that runs the same on a desk, on a phone and across machines: windows of another machine drawn here over
+  9P, apps that are files a script can drive, a phone that is a full desktop.
+- Drawing on any hardware: the GPU where there is one (Vulkan first), software where there is not, no display server
+  assumed.
+- Its own image format (qx), decoders, font engine and browser engine, so that the desktop needs no large outside
+  library to show what people use.
+- A system that builds itself: from a MICE system, every package and image of every kernel and machine, the same bytes
+  every time.
+
+HOW EACH IS DONE
+----------------
+
+Correct
+- The libc changes only through its gate: libc-test before and after, and nothing new fails (docs/LIBC.txt).
+- A bug is reproduced before it is changed, found with a log line rather than a guess, and fixed where it lives (in the
+  tool underneath, not in each user of it).
+- Every change is checked by running it: the build twice (the second does nothing), the tests beside the code, and
+  the system booted when it touches the system.
+
+Simple
+- Before writing a function, look for the one that does it. A fact (a path, a size, a name) is written once and read
+  from there.
+- A library or program stays when it owns one thing, and is merged, split or removed when it does not.
+- No new option, file or abstraction for a case that does not exist yet.
+
+Portable
+- The rules are docs/PORTABILITY.txt: tagged files, chosen by name, an `_other` that is the POSIX way or says the
+  facility is absent, protocols named for themselves (evdev, drm), the kernel's facts in kernel/NAME.
+- What a kernel cannot do is written once, with its reason, and the command that cannot do it says so.
+
+Fast
+- Measure first, on real hardware, against what is replaced; keep the numbers beside the design.
+- Where a processor lacks what makes a routine fast, the plain routine runs.
+
+Its own
+- Take an idea from anywhere (9front, Haiku, mlibc, T2), its code only as a port or with its licence kept.
+- Replace an outside dependency when it is heavy, decides the shape of the system, or is GNU.
+
+Text and files
+- A program that owns a resource serves it as files; everything else is its client. A setting is a file of the
+  session or a line of a declaration, never a database of its own.
+
+Reproducible
+- Sources, dependencies, build steps and the toolchain are pinned; builds run in a view of what each port declares
+  and nothing else (docs/TARGETS.txt).
+
+Good to use
+- Look at what is drawn before calling it done, at a desk's size and a phone's. A behaviour a person meets is the same
+  on every kernel.
+
+The documents
+- README.txt: the tools and the documents by audience. BUILDING.txt: from a checkout to a booting image. WORKFLOW.txt:
+  the order of a change. LAYOUT.txt: where files live. DECL.txt and TARGETS.txt: declarations, systems and kernels.
+  PORTABILITY.txt: one system on every kernel. LIBC.txt: the libc. TODO.txt: the open work.

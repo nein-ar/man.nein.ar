@@ -1,0 +1,13 @@
+.Dd December 23, 2026
+.Dt DTR 1
+.Os aruu
+.Sh NAME
+.Nm dtr
+.Nd build and install packages from the ports tree
+.Sh SYNOPSIS
+.Nm dtr
+.Ar command
+.Op Ar packages...
+.Sh DESCRIPTION
+.Pp
+.No dtr resolves dependencies, drives ndmake.sh recipes, and hands the result to spc for packaging and installation. commands can be given by name or by a letter, and letters chain: "dtr mc curl" makes, then cleans makes, installs and cleans up. "dtr help" lists every command and option

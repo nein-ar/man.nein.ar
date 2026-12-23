@@ -1,0 +1,32 @@
+.Dd December 23, 2026
+.Dt RENICE 1
+.Os aruu
+.Sh NAME
+.Nm renice
+.Nd alter priority of processes
+.Sh SYNOPSIS
+.Nm renice
+.Op Fl g
+.Op Fl n Ar str
+.Op Fl p
+.Op Fl u
+.Fl n Ar num
+.Ar id ...
+.Sh DESCRIPTION
+.Pp
+.No change the scheduling priority of running processes
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl n Ar str
+.Pp
+.No print line numbers or counts
+.It Fl g
+.Pp
+.No specify option flag
+.It Fl p
+.Pp
+.No preserve file attributes
+.It Fl u
+.Pp
+.No unbuffered output
+.El

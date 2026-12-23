@@ -1,0 +1,28 @@
+.Dd December 23, 2026
+.Dt PASSWD 1
+.Os aruu
+.Sh NAME
+.Nm passwd
+.Nd change a user's password
+.Sh SYNOPSIS
+.Nm passwd
+.Op Fl d
+.Op Fl l
+.Op Fl u
+.Op Fl l | Fl u | Fl d
+.Op Ar name
+.Sh DESCRIPTION
+.Pp
+.No change name's password (default: the caller's own), or with \-l/\-u/\-d lock, unlock, or clear it instead. only root may target another user, or use \-l/\-u/\-d at all
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl l
+.Pp
+.No lock the account by prefixing its hash with '!'
+.It Fl u
+.Pp
+.No unlock an account previously locked with \-l
+.It Fl d
+.Pp
+.No clear the password, allowing a blank password login
+.El

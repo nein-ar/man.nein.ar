@@ -1,0 +1,24 @@
+.Dd December 23, 2026
+.Dt LOGIN 1
+.Os aruu
+.Sh NAME
+.Nm login
+.Nd authenticate a user and start a session
+.Sh SYNOPSIS
+.Nm login
+.Op Fl f
+.Op Fl p
+.Op Fl p Ar name
+.Op Fl f Ar name
+.Sh DESCRIPTION
+.Pp
+.No prompt for a username (unless given) and password, verify against the system password database, then exec the user's login shell invoked by getty with \-p name once a username has already been typed at the "login:" prompt
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl p
+.Pp
+.No name preset the username; still prompts for a password
+.It Fl f
+.Pp
+.No name log in as name without a password prompt: the caller has already authenticated this user out\-of\-band
+.El

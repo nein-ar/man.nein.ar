@@ -1,0 +1,21 @@
+.Dd December 23, 2026
+.Dt HALT 1
+.Os aruu
+.Sh NAME
+.Nm halt
+.Nd halt or reboot
+.Sh DESCRIPTION
+.Pp
+.No halt, poweroff, or reboot the machine: init stops the services, ends every process and makes the root read\-only first, unless \-f asks the kernel at once
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No ask the kernel at once, without init: what still runs is not stopped
+.It Fl p
+.Pp
+.No power off
+.It Fl r
+.Pp
+.No restart
+.El

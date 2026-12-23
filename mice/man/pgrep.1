@@ -1,0 +1,50 @@
+.Dd December 23, 2026
+.Dt PGREP 1
+.Os aruu
+.Sh NAME
+.Nm pgrep
+.Nd list processes by name
+.Sh SYNOPSIS
+.Nm pgrep
+.Op Fl a
+.Op Fl c
+.Op Fl f
+.Op Fl l
+.Op Fl n | Fl o
+.Op Fl u
+.Op Fl v
+.Op Fl x
+.Ar pattern
+.Sh DESCRIPTION
+.Pp
+.No pgrep matches pattern, a POSIX extended regular expression, against each running process's name (or full command line with \-f) and prints the pid of every match, one per line. run as pkill it sends them a signal instead, TERM unless \-signal names one
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No match the full command line instead of just the name
+.It Fl l
+.Pp
+.No list the matched name alongside each pid
+.It Fl a
+.Pp
+.No list the full command line alongside each pid
+.It Fl x
+.Pp
+.No require pattern to match the whole name or cmdline
+.It Fl v
+.Pp
+.No invert the match, printing non\-matching pids
+.It Fl c
+.Pp
+.No print a count of matches instead of their pids
+.It Fl u
+.Pp
+.No user only match processes owned by user (name or uid)
+.It Fl n
+.Pp
+.No select only the most recently started match
+.It Fl o
+.Pp
+.No select only the oldest match
+.El

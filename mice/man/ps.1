@@ -1,0 +1,54 @@
+.Dd December 23, 2026
+.Dt PS 1
+.Os aruu
+.Sh NAME
+.Nm ps
+.Nd report process status
+.Sh DESCRIPTION
+.Pp
+.No ps writes information about processes: by default those of the invoker on the terminal it was run from. the processes of every kernel it has a process table backend for are written the same
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl A
+.Pp
+.No every process
+.It Fl e
+.Pp
+.No every process, as \-A
+.It Fl a
+.Pp
+.No the processes with a terminal that are not session leaders
+.It Fl d
+.Pp
+.No every process but the session leaders
+.It Fl f
+.Pp
+.No a full listing, with the owner, the parent and the start
+.It Fl l
+.Pp
+.No a long listing
+.It Fl n
+.Pp
+.No accepted and ignored, the name list of the system is not used
+.It Fl o Ar format
+.Pp
+.No the columns written, keywords with an optional =header
+.It Fl p Ar proclist
+.Pp
+.No only these processes
+.It Fl t Ar termlist
+.Pp
+.No only the processes on these terminals
+.It Fl u Ar userlist
+.Pp
+.No only the processes of these effective users
+.It Fl U Ar userlist
+.Pp
+.No only the processes of these real users
+.It Fl g Ar sidlist
+.Pp
+.No only the processes of these sessions
+.It Fl G Ar grouplist
+.Pp
+.No only the processes of these real groups
+.El

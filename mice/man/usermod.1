@@ -1,0 +1,35 @@
+.Dd December 23, 2026
+.Dt USERMOD 1
+.Os aruu
+.Sh NAME
+.Nm usermod
+.Nd change a person
+.Sh SYNOPSIS
+.Nm usermod
+.Op Fl G Ar str
+.Op Fl R Ar str
+.Op Fl a
+.Op Fl p Ar str
+.Op Fl R Ar root
+.Op Fl p Ar hash
+.Op Fl a
+.Op Fl G Ar group,...
+.Ar name
+.Sh DESCRIPTION
+.Pp
+.No changes a person's password and the groups they are in
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl R Ar str
+.Pp
+.No work in another root
+.It Fl p Ar str
+.Pp
+.No the password as crypt(3) gives it
+.It Fl a
+.Pp
+.No with \-G, only put the person in the groups
+.It Fl G Ar str
+.Pp
+.No the groups the person is in, apart by commas, and no other
+.El

@@ -1,0 +1,72 @@
+.Dd December 23, 2026
+.Dt TAR 1
+.Os aruu
+.Sh NAME
+.Nm tar
+.Nd tape archiver
+.Sh SYNOPSIS
+.Nm tar
+.Op Fl \- Ar num
+.Op Fl C Ar dir
+.Op Fl J
+.Op Fl Z
+.Op Fl a
+.Op Fl f Ar file
+.Op Fl h
+.Op Fl j
+.Op Fl m
+.Op Fl p
+.Op Fl t
+.Op Fl v
+.Op Fl x
+.Op Fl z
+.Op Ar x | Ar t | Fl x | Fl t
+.Op Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No tar [c | \-c] [\-C dir] [\-J | \-Z | \-a | \-j | \-z] [\-h] [\-T file] [\-X file] path ... [\-f file] manipulate tape archive files
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl x
+.Pp
+.No extract files from an archive
+.It Fl t
+.Pp
+.No list the contents of an archive
+.It Fl C Ar dir
+.Pp
+.No specify option flag
+.It Fl f Ar file
+.Pp
+.No specify archive file
+.It Fl m
+.Pp
+.No specify mode or limit
+.It Fl J
+.Pp
+.No specify option flag
+.It Fl Z
+.Pp
+.No specify option flag
+.It Fl a
+.Pp
+.No print or show all entries
+.It Fl j
+.Pp
+.No specify option flag
+.It Fl z
+.Pp
+.No specify option flag
+.It Fl h
+.Pp
+.No suppress headers or print help
+.It Fl v
+.Pp
+.No verbosely list files processed
+.It Fl p
+.Pp
+.No preserve file attributes
+.It Fl \- Ar num
+.Pp
+.No specify \- option
+.El

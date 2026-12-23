@@ -1,0 +1,31 @@
+.Dd December 23, 2026
+.Dt TUNCTL 1
+.Os aruu
+.Sh NAME
+.Nm tunctl
+.Nd configure tun/tap interfaces
+.Sh SYNOPSIS
+.Nm tunctl
+.Op Fl T
+.Op Fl d
+.Op Fl t
+.Op Fl u Ar str
+.Ar device
+.Sh DESCRIPTION
+.Pp
+.No create or destroy tun/tap network interfaces
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl d
+.Pp
+.No take the device away
+.It Fl t
+.Pp
+.No make the device, which stays until it is taken away
+.It Fl T
+.Pp
+.No a tap, which carries frames, and not a tun
+.It Fl u Ar str
+.Pp
+.No the user who may open it without privilege
+.El

@@ -1,0 +1,21 @@
+.Dd December 23, 2026
+.Dt MKNOD 1
+.Os aruu
+.Sh NAME
+.Nm mknod
+.Nd create special files
+.Sh SYNOPSIS
+.Nm mknod
+.Op Fl m Ar mode
+.Ar name
+.Ar type
+.Op Ar major Ar minor
+.Sh DESCRIPTION
+.Pp
+.No create a block special, character special, or fifo file
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl m Ar mode
+.Pp
+.No set the file mode bits of the created node
+.El

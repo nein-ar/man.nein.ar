@@ -1,0 +1,59 @@
+.Dd December 23, 2026
+.Dt XARGS 1
+.Os aruu
+.Sh NAME
+.Nm xargs
+.Nd build and run command lines
+.Sh SYNOPSIS
+.Nm xargs
+.Op Fl 0
+.Op Fl E Ar str
+.Op Fl I Ar str
+.Op Fl L Ar num
+.Op Fl P Ar num
+.Op Fl n Ar num
+.Op Fl p
+.Op Fl r
+.Op Fl s Ar num
+.Op Fl t
+.Op Fl x
+.Fl n
+.Sh DESCRIPTION
+.Pp
+.No execute commands built from standard input arguments
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl 0
+.Pp
+.No specify option flag
+.It Fl n Ar num
+.Pp
+.No print line numbers or counts
+.It Fl p
+.Pp
+.No preserve file attributes
+.It Fl r
+.Pp
+.No operate recursively
+.It Fl s Ar num
+.Pp
+.No silent mode or print summary
+.It Fl t
+.Pp
+.No sort or specify timestamp
+.It Fl x
+.Pp
+.No hex format or match whole lines
+.It Fl E Ar str
+.Pp
+.No specify option flag
+.It Fl I Ar str
+.Pp
+.No specify option flag
+.It Fl L Ar num
+.Pp
+.No specify option flag
+.It Fl P Ar num
+.Pp
+.No specify option flag
+.El

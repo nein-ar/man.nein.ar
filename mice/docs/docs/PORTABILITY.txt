@@ -1,0 +1,447 @@
+# Portability: one system on every kernel
+
+The rules for writing MICE, ARUU and WLDE so one system runs on every kernel, the layers where a kernel enters, and
+where each kernel stands. For anyone adding a backend or a kernel.
+
+The goal: MICE/Linux/WLDE, MICE/FreeBSD/WLDE, MICE/NetBSD/WLDE, and the same on a kernel that is not a Unix. What a person
+meets is the same everywhere (docs/TARGETS.txt, "One system on every kernel"); what differs is a backend behind a
+contract, or a line in the kernel's list of what it cannot do, with the reason. Open work is in docs/TODO.txt.
+
+## The MICE target
+
+Programs are written for MICE, never for Linux or FreeBSD: something ported is ported to every MICE. This is the
+direction; what is built of it is under "Where each kernel stands", and what is open is in docs/TODO.txt.
+
+- The interfaces are the best ones an OS could have for what every target does. None is modeled on one kernel, none
+  assumes a Unix, and each gives low level control without the program ever branching on the kernel.
+- The base is ISO C. The libc is MICE's fork of musl, named pmusl (portable musl), with what only Linux or
+  a BSD has turned off.
+- Two targets. musl-mice-ARCH has MICE's own numbers and records: the code of a program is the same on every kernel
+  and only a backend at the bottom differs, so one program file runs on all of them. It costs a conversion at each call
+  that reaches the kernel. musl-mice-KERNEL-ARCH has the kernel's numbers: no conversion, one file per kernel.
+- No program sees __linux__ or __FreeBSD__. A file that is a kernel backend says so by its name (rule 1) and it alone
+  is given that kernel's macro and headers, so reaching a kernel's own symbols takes no name from a standard header.
+  An upstream file named otherwise is listed in the recipe.
+- A port is done when it builds and passes on every kernel MICE targets.
+- A function of a BSD libc that needs no kernel is taken into the libc when a port needs it. A call of one kernel is
+  never imitated on another: what both can do is a MICE interface with a backend for each.
+
+### MICE's numbers
+
+What a number is on musl-mice-ARCH is MICE's choice. One that Linux and FreeBSD agree on is kept only when it is also
+the best one, and a value the C or POSIX standards fix stays fixed.
+
+- errno: ISO C first, then the POSIX names in order, one number for each pair POSIX lets be the same, and EKERNEL for
+  what a kernel says that has none of these. A backend converts from a table made of that kernel's headers
+  (scripts/mice/tables.sh of the libc), with the nearest MICE error listed once (scripts/lists/nearest).
+- open: no access mode is zero, so a mode left out fails; reading and writing are two bits.
+- struct stat: one record for every kernel and machine.
+
+A fat binary is one static file that runs on Linux and FreeBSD, built for musl-mice. It is opt in: MICE/Linux and
+MICE/FreeBSD are built natively, and no port, recipe or image uses it. A program reaches a kernel through files,
+directories, ids, processes and their groups, signals, terminals and pseudo-terminals, the processors, memory, limits
+and names of the system, thread setup, timed waits, the clock and sleeps.
+
+pmusl is laid out by kernel: src/common is what all share, src/KERNEL what is one kernel's own, in the same folders, a
+file there taking the place of the common one. src/mice/KERNEL is what a kernel calls things, for fat binaries: the
+numbers of its calls, errors, flags and signals, where its records keep each value, and the few things it does its own
+way. What the backends do alike is written once (src/mice/backend), and so is the conversion (src/mice/convert), a
+function for each call, so a program links what it uses. The kernel is picked at the entry of the program by how it
+entered it: Linux leaves the registers zero, FreeBSD gives the arguments in the first one. One system call stub serves
+both. A bit of MICE that a backend does not know is refused, never dropped.
+
+MICE takes neither kernels form as its own. A file by name is always asked from a directory, which both have. Signals
+are numbered by MICE, so a kill, a mask and the status of a child are renumbered, and a mask leaves alone the signals
+MICE has no name for; a child ended by one is told as SIGKERNEL. A handler is called through one entry of pmusl, which
+renumbers the signal, what it came with and the mask. The modes of a terminal are MICE's own too, with speeds as plain
+numbers and only the names both kernels have; a mode MICE has no name for is left as it was. A device number is the
+major in the high half and the minor in the low one. A kernel that lacks the form of a call has a hook (dup3, futimens).
+
+A stat is converted by code made for each kernel, since reading the places of its values from a table cost about twice
+as much. The budget of a fat binary is native speed and at most 10% more bytes than the same program built for one
+kernel, both stripped (tests/size.sh of pmusl measures it). Over the 79 tools the total is 4.0% more; a tool that
+uses signals is 3 to 5 KB larger (the frame, the numbers and the masks of both kernels), and the smallest, true and false,
+1.7 KB (the two tables of the kernels). On Linux a call takes within 2% of native, but for the clock, 1.7 ns more. A function of a kernel is called by
+name (MICE_FN) and not through the table, so a program links only the ones it calls; a table of the kernel holds only
+numbers and flags, and a loop over one is not unrolled.
+
+Every tool of aruu in cmd/posix with one source file builds as a fat binary, the same file on both kernels (scripts/onefile.sh).
+What MICE has not is not declared or not linked: there is no ioctl, no daemon that caches names, and no data segment to
+grow. Sockets are MICE's own: the families, the flags of a message and the options are numbered by a table of each kernel,
+an address is rewritten in its header (a length and a byte on FreeBSD, two bytes on Linux), a message and its control
+data are copied into the shape of the kernel (only SCM_RIGHTS is passed on), and an option that is not in a table is
+ENOPROTOOPT.
+
+aruu-box, the multi-call binary of aruu, and its shell sh are fat binaries too (scripts/mice/box.sh of pmusl builds both
+from a checkout of aruu, 1.8 MB and 312 KB stripped): the shell runs scripts, pipes, heredocs, traps, functions, jobs and
+the interactive line alike on Linux and FreeBSD. ip and ifconfig are in the box (sys/links.h); yap is in when box.sh is
+given a checkout of netbsd-curses, whose terminfo library it builds with the same compiler (the size of the terminal is
+asked with tcgetwinsize and input waiting with poll). ping runs on both, showing 84 bytes on FreeBSD and 64 on Linux,
+which a raw socket and one of ICMP give. mount, umount and halt are in:
+mount and reboot have MICE's own flags (MS_ and RB_ numbered by bits/mount_abi.h and bits/reboot_abi.h of MICE), which a
+kernel's code converts, over one converter of FreeBSD's nmount that native FreeBSD uses as well. Every flag of Linux's mount has a
+number there, and what a kernel cannot do (move, share, detach, recurse on FreeBSD) is EINVAL from it, a bit with no flag EINVAL
+from every one. The tree of kernel variables is asked with kvar_read and kvar_write (sys/kvar.h, a MICE header only): the text of a variable by the name the kernel gives it, kernel.hostname on Linux and kern.hostname on FreeBSD, with no table between the two, since a table would be a translation layer and the tree is the kernel's own; sysctl takes the names of the kernel it runs on. A program of no kernel variables links none of it. What is mounted is asked with getmounts(), a call for each mount, which reads
+/proc/self/mounts on Linux and the table of getfsstat on FreeBSD; aruu keeps it as a noun of its own (mounts_mice.c). A program that asks for one of these does not build for MICE, which is the point: none is faked.
+
+What a fat binary carries of each kernel (a design, built only where said). One file for several kernels costs bytes (the
+converters and tables of every kernel it may meet) and time (a number, a flag or a record converted at each call). What is
+spent depends on how the kernels differ in a call, of which there are three kinds:
+
+  same      the kernels do it alike: a standard call, a function of no kernel, the one ABI of a part. One body, no
+            conversion, no cost. Most of a program is this.
+  convert   the same thing by other numbers, flags or records (open flags, signals, stat, sockaddr). One converter
+            serves them, and the kernel found at the entry of the program picks its column of the table. This is what
+            the fat libc does today, with the generated code for stat.
+  apart     one kernel has it and the other does not, or the two work so differently that no converter is smaller than
+            the two bodies (epoll and kqueue, clone and thr_new, the parts of linux-interfaces and fbsd-interfaces).
+            Each kernel that has the call has its body, and the others have nothing: a stub that sets ENOSYS is the one
+            place where the absence is told at run time.
+
+A platform is a directory, src/mice/NAME, and a column in the tables. The file carries of it only what differs: its body
+for a call of the kind apart that only it has, and a column where it converts. A platform that does what another does in a
+call adds no byte there, and a program that never calls what differs links none of it, since each is a function called by
+name. So a third kernel makes the files of the programs that use its own calls larger, and no other.
+
+Three settings, for all of a program, or for a noun (a group of calls that share a file name: stat, signal, socket, mount):
+
+  size      one body, mostly shared, that calls small functions each kernel has its own of (the hub, docs/LIBC.txt): the bytes
+            that differ between the kernels are those functions, reached by the jumps of the fat libc.
+  speed     where a kernel has a body of its own for the noun, that whole body stands behind the jump of the name, and a
+            kernel that has none uses the shared one. built for the nouns of scripts/lists/hub (xattr, extattr) and the default of
+            libc.sh; which setting a noun defaults to is chosen by measuring it (tests/size.sh for the bytes, a timed loop
+            for the time), never by guess.
+  native    one kernel alone: no dispatch, no other body, the smallest and fastest file, and not fat.
+
+They are set for the fat libc by SPECIALISE=size|speed to libc.sh, which writes it in the conf of the wrapper (KERNELS=linux fbsd, SPECIALISE_speed="stat signal" are planned), the same
+file that names the compiler and the libc, so a build that uses CC=cc is told once and no environment or flag is needed. What
+a noun defaults to is chosen by measuring it with the two scripts (tests/size.sh for the bytes, a timed loop of the
+noun's calls for the time), never by guess; a noun whose speed setting gains less than the noise of the bench stays at size.
+Built: SPECIALISE for the nouns of the hub, one setting for all of them. Not built yet: a setting for each noun, KERNELS in the conf, and the compile of a noun for each kernel (needs scripts/genconfig.sh to
+build one part's files for two kernels in one tree, as the fat parts plan in docs/LIBC.txt says).
+
+A program with code of each kernel. What one kernel does its own way is a noun with a backend for each, NOUN_linux.c and
+NOUN_fbsd.c (or NOUN_KERNEL_ARCH.c), as in any tree of the tags, and one fat program holds them all, as the libc holds
+the parts of each kernel. The body over them is compiled once; only the backends are compiled for each kernel. The join
+is the libc's (pmusl scripts/mice/join.sh, which parts.sh uses too), done by the wrapper, so a build system is not changed:
+
+  what     the wrapper takes a source NOUN_KERNEL.c that has the same noun of every kernel beside it for a backend. it is
+           compiled with the headers of the libc of its kernel (and the headers of the kernel itself where the system has
+           them), the numbers of errors of MICE, and its triple.
+  names    each function it defines is renamed __part_KERNEL_NAME, and NAME is a jump by the id of the kernel, one in the
+           object of each backend, of which the linker keeps one. every backend defines every name of its noun: a name one
+           lacks does not link. data is renamed with no jump, so a use of it from outside the backends does not link.
+  calls    a call that takes the numbers of its kernel and is a thin call of it (open, ioctl, fcntl, mmap and the like,
+           scripts/lists/raw) goes to the copy of that kernel's libc the parts have. one that converts the numbers of MICE
+           stops the compile, unless it takes and gives none (scripts/lists/plain: paths, modes, descriptors). the calls of
+           the interfaces of its kernel are linked with the backend and with no other program (.deplibs). everything else
+           (memory, stdio, errno) is the program's own. SYSTEM_SPECIFIC to libc.sh names where the system has the headers
+           of each kernel.
+  tags     scripts/tags.sh, on mice, builds every backend of a noun that has no _mice file and a file for each kernel of
+           the fat libc, in place of its _other.
+  one      --kernel=NAME takes the backends of that kernel under their own names, with no jump, and nothing of another's.
+
+Built by it: aruu's proc, diskutil, kmap and blockgeom, so ps and df of one aruu-box answer on Linux and FreeBSD, and
+libdrm. Its port compiles the backends where the system declares no ioctl (ports/graphic/libdrm/patches): the requests
+are numbered as linux numbers them, the FreeBSD backend converts them, and the discovery of devices is each kernels own
+(about 7 KB of code for linux, 4 KB for FreeBSD). Run on both: its requests and its discovery, and the programmes of
+ndraw that link it. No GPU has been driven through it on FreeBSD.
+
+The cost is the backends themselves, one set for each kernel, and about 40 bytes a name for the jump and its row. The
+numbers a backend and the body share are those of MICE, as the flags of mount are: a backend converts. The speed setting
+of SPECIALISE is the hub's (a body of a kernel's own behind the jump, scripts/lists/hub); a program has no such body yet,
+since no measurement has asked for one.
+
+Making fat binaries on a MICE install, with its own toolchain. What is needed is what the install has: clang with lld,
+llvm-ar and llvm-objcopy (the llvm package), ninqu (aruu-box), a shell, and the source of pmusl: a checkout of nein-ar/pmusl
+or ports/base/pmusl/src of this tree. The package of pmusl holds the libc a native program links, not this. Everything
+below is run from the pmusl source, and is x86_64 only for now.
+
+    sh scripts/mice/libc.sh /tmp/fat        the libc for MICE, built in /tmp/fat, and /tmp/fat/cc
+    /tmp/fat/cc -O2 prog.c -o prog          any C program of one or many files, as a static file for every kernel
+    sh tests/check.sh /tmp/mice-check  what MICE promises, as a program: run it on each kernel, all must say ok
+    sh scripts/mice/box.sh /tmp/fat ARUU /tmp/box   aruu-box and sh, from a checkout of aruu
+
+cc is a wrapper of clang, so CC=/tmp/fat/cc is all a build that honours CC needs, and nothing else of it is changed:
+CFLAGS, a Makefile, ninqu or hell all work. It takes the headers and the libc of /tmp/fat and no others, so a program that
+asks for what MICE has not (an ioctl, a flag of a kernel, a call only one has) does not compile or link, which is the
+answer, not an error of the setup; the build log of libc.sh names the files of pmusl that do not build for MICE yet. The
+result is the same file on Linux and FreeBSD: copy it over and run it, there is no loader and no library to bring. Run
+mice-check on both before trusting a build of the libc after a change. To use another LLVM, CC=clang-NN and AR, RANLIB
+say so to libc.sh, which sets the target x86_64-mice-elf itself.
+
+Threads are the libc's own, started and ended the way each kernel does it (clone with a stack of the libc on Linux, thr_new
+and thr_exit with a list of stacks the kernel is done with on FreeBSD), so a thread, a lock, a condition, a cancel and
+setgroups for every thread work alike. The realtime signals are MICE's own numbers 32 to 64, one for one onto the kernel's
+(a first number per kernel, so FreeBSD's 65 and Linux's 32), the three the libc keeps for itself among them. A call that
+waits (read, write, poll, select, accept, connect, send, recv, wait, sleep, a futex) is asked in the way a cancel can end
+it. A handler is given the place of the program in its context and a change of it is kept, which is how a cancel
+leaves a call; the registers of the kernel are not shown to it. A thread is scheduled by the id the kernel takes: where
+the kernel takes a process (FreeBSD), the caller is 0 and another thread is the process. SysV queues, semaphores and shared memory are MICE's own records (the owner, the mode, the
+times, the counts), converted from each kernel's, and the commands are IPC_RMID, IPC_SET, IPC_STAT and, for a set, the
+seven that read or change its values (numbered by MICE from 11, by each kernel its own way). The state of the system
+(IPC_INFO, SEM_INFO, MSG_STAT, SHM_LOCK and the other commands only Linux has) and semtimedop are refused with EINVAL
+or not there. Not there yet: arm64,
+and so the libc has no libc.a of its own (scripts/mice/libc.sh of the libc).
+
+### What a port still takes
+
+A program moves to MICE's interfaces one port at a time, so each thing that ties it to a kernel is switched on by
+itself. A recipe's KERNEL_SPECIFIC names what it takes: all (the value when unset), none (the MICE target alone), or
+any of
+
+  kernel-macro       the kernel's own macro, __linux__ or __FreeBSD__
+  linux-interfaces   the Linux shaped calls (epoll, signalfd, mount and the like), on FreeBSD the imitations of them
+  fbsd-interfaces    what FreeBSD offers of its own (capsicum, cpuset, kld, rctl, extattr, rfork and the like). the
+                     headers of its kernel declare them, or a part of the standard header that FreeBSD declares one in
+  bsd-library        what the BSDs have in their libraries beyond the standards (fts, vis, readpassphrase, nlist,
+                     humanize_number, flopen, pidfile, stringlist), the same on every kernel
+  linux-headers      the headers of the Linux kernel
+  freebsd-headers    the headers of the FreeBSD kernel. all has those of the kernel the program is built for and not the
+                     other's, which a port that wants them names, for a program tests for a header to know the kernel
+
+A source that is the backend of one kernel is compiled with the macro and the headers of that kernel whatever the port
+takes, so that a port with backends need not say kernel-macro for all of it: its name ends in the kernel, as
+scripts/tags.sh picks it, or KERNEL_FILES of the recipe names it. One command compiles backends or the rest, not both.
+
+The wrapper of the libc (pmusl-cc, docs/LIBC.txt "The compiler wrapper") turns each into flags: the macros are undefined, and the headers and the archive under lib/include/
+kernel-specific/ and lib/ are not reached. linux-interfaces takes both halves of an interface away, so a configure
+test that only links finds nothing either. The musl fork's kernel-specific/linux-interfaces lists what is in it, and
+its build fails if libc.a needs any of it. libc.a and libc.so hold none of those parts: each list is libNAME.a and
+libNAME.so of its objects alone (linux-interfaces, fbsd-interfaces and bsd-library alike). libc+NAME.so is a linker script that
+groups libc.so with that part, so the core is not stored twice. The wrapper links -lNAME (and what lib/libNAME.needs names) for both static and shared when
+the part is asked for. A standard header declares none of them itself: it includes a part, bits/NAME_interfaces.h,
+which is empty under lib/include and real under kernel-specific/linux-interfaces, searched first when asked for, so
+what a header declares is what the matching archive holds. A static library passes its needs on: what links one built
+with all takes what it takes.
+
+### What the user is told
+
+Nothing is lost without saying so. A port that loses something under none has the use flag kernel-specific, on by
+default: its recipe says KERNEL_SPECIFIC=none, the flag's vars say all, and the flag's "without" line says what goes.
+dtr info shows it, and spc says it whenever it installs a package built with the flag off, prebuilt or not. The
+choice is the user's: --use NAME:-kernel-specific for one port, --use -kernel-specific for every port that has it.
+A recipe says none with no flag only when nothing is lost, which a build of both and a comparison of their symbols and
+configure results shows. A build that succeeds does not.
+
+### What a MICE interface must be
+
+An interface that replaces one of these has a backend for every MICE kernel before it is exposed: no declaration, no
+symbol and no header where nothing is behind it, and no ENOSYS in place of a backend. pmusl's tests/declared.sh
+holds the libc to it.
+
+## The layers, and where a kernel enters
+
+    6  WLDE           apps, wm, drawd, services        speak libsys, libdraw, libns
+    5  display, input drawd presenters, input sources   one contract each, files per protocol family
+    4  init, services rats, mdev, the init contract     one rc.boot, the kernel's steps sourced
+    3  tools          ARUU cmd                          speak libutil nouns, never a kernel
+    2  system nouns   ARUU libutil, WLDE libsys         what the libc cannot say: devices, tables
+    1  libc           musl                              POSIX and musl's own, the same on every kernel
+    0  kernel         ports/kernel/K, its loader        facts in kernel/K, nothing elsewhere
+
+A kernel enters at three places and nowhere else: the libc's kernel operations (1), the system nouns' files (2, and 5
+for devices), and kernel/K (0: its facts, its boot, its list of absences). A layer above the libc never names a kernel;
+it names a noun, and the noun's files are chosen by tag.
+
+## The rules
+
+1. A thing that depends on the kernel or the machine lives in a file named for it: `<noun>_<tag>.c`. Gating is by
+   file alone: no `#if __linux__`, and no `#if` around a whole file. A new system is new files beside the others.
+2. Tags are one vocabulary, held as data in scripts/tags.sh, one file with the same bytes in ARUU and pmusl (WLDE vendors it):
+   - systems: `linux fbsd obsd nbsd dbsd darwin`, and the non-Unix ones as they come (`plan9 haiku fuchsia`): a line of
+     tag_system_table each, with the glob its compiler triple matches, what uname -s says and its families. pmusl reads the
+     same from its own scripts/lists/kernels (scripts/kernels.sh systems), so no script names a system
+   - machines: `amd64 arm64 386 arm riscv64`
+   - families of systems: `bsd` (every BSD and darwin), `wscons` (obsd, nbsd)
+   - families of protocols: `evdev` (linux, fbsd), `drm` (linux and the four BSDs), `kqueue` (the BSDs and darwin).
+     A file that speaks a protocol is named for the protocol, not for the first kernel it ran on: an evdev reader is
+     `_evdev.c` and FreeBSD has it the day it is written. Membership is a line of the table, never a test in code.
+   - `other`: the portable implementation.
+   Never freebsd, openbsd or posix in a file name.
+3. One file of a noun builds, the best ranked: `noun_OS_ARCH`, `noun_OS`, `noun_PROTOCOL`, `noun_ARCH`,
+   `noun_FAMILY` (additive: built beside the OS file), `noun_other`. Identical files are one file.
+4. `_other` is the POSIX implementation when POSIX can do it (a pty is posix_openpt, a shared buffer is shm_open,
+   a wait is poll), and only otherwise says the facility is absent. On a kernel MICE targets, a noun that resolves to
+   an absent `_other` is a failure of the build's check, unless kernel/K/absent lists it with the reason: that file
+   is the one place a difference between kernels is written, and the image check reads it (docs/TARGETS.txt).
+5. A program asks the noun, not the system. If a program names `/proc`, `/sys`, netlink, an ioctl, `fork`,
+   SCM_RIGHTS or a signal number of one kernel, the noun is missing. Starting a process is `posix_spawn` through the
+   spawn noun; passing a descriptor is the fdpass noun; pixels shared between processes are the shm noun. These three
+   are what a kernel without fork, descriptor passing or mmap (plan9) implements to run WLDE.
+6. No shim. A header of one system is not copied or faked for another. A number a protocol carries is the
+   protocol's, in a header of ours (shared/button.h, scancode.h).
+7. A record the kernel writes is laid out with the kernel's types. A type the libc and the kernel share (a set of
+   signals, a time) is the kernel's size in the libc of that kernel: musl on FreeBSD has a 16 byte sigset_t, as the
+   kernel does, so kinfo_proc and ucontext_t are the kernel's own. freebsd-headers aliases a kernel type to the libc's
+   only where the generator has checked the two are one size.
+8. A fact (a path, a size, a name) is written once. A kernel's names (KERNEL_NAME=FreeBSD for os-release,
+   KERNEL_GOOS=freebsd for Go) are variables of kernel/K/vars, never literals in a recipe, and a recipe never tests
+   MICE_KERNEL: it reads the variable, or names a file by the tag (rc.boot.TAG), or finds out what the build has (the
+   landlock header, the entry a source has for the kernel). MICE_KERNEL is the tag and is passed on to a build that
+   picks files by tag (rats SYS=). A failure is returned and said once. A wait is on a condition.
+9. The build pins POSIX and a file that needs more includes shared/source.h first (as before).
+10. Only init stops the machine: halt, reboot and poweroff ask init by signal (ARUU's halt; -f asks the kernel at
+    once), and init alone calls reboot(2) after it has stopped the services and every process and made / read-only.
+    A reboot(2) from the shell leaves what runs to the kernel: Linux stops it, FreeBSD lets it run while the disks go.
+    Which signal means what is init's protocol, ARUU_INIT_* in ARUU's build, rats's by default.
+11. A signal is caught before it is waited for: a kernel may drop one left to its default action even while it is
+    blocked (FreeBSD drops SIGCHLD that way, and takes no default action for pid 1), so sigwait on it waits for ever.
+    A handler that never runs keeps it pending on every kernel.
+12. MICE means the same on every kernel: a program is ported to MICE's interfaces, never to what one kernel or
+    Linux does. Only a backend of such an interface calls what its kernel alone has, by the kernel's own name or by
+    syscall(2), so that nothing is emulated where the kernel has its own. A port is not given a call that some of the
+    kernels lack.
+13. A process that asked to collect its descendants (a subreaper) collects its children before it exits: FreeBSD's
+    init is not told of a dead one handed down to it, which stays until init has another child to collect.
+
+## The libc (layer 1)
+
+musl is the libc on every kernel (docs/LIBC.txt, "The kernel layer"). Generic code calls named kernel operations: each
+`<noun>_os_K.h` is the interface of a kernel, a static inline function of the kernel's header, so Linux compiles to the
+same instruction as before (pmusl's tests/same.sh checks it) and a kernel without numbered calls writes functions in its
+own files. The numbers and structs of a kernel are generated from its headers (pmusl's scripts/os-bits.sh), none typed.
+The script holds no kernel: the headers, the names the libc needs of a kernel and the nouns it lacks are the table
+kernel/K/libc, a literal the script reads. Generic code calls the kernel by named operations only (docs/LIBC.txt, "The kernel layer").
+
+## The system nouns (layer 2)
+
+ARUU libutil: filesystem (linux, bsd, other), net, proc (linux, fbsd), kvar (linux, bsd), diskutil, blockgeom, kmap,
+dhcp, getopt and the rest. Absent on FreeBSD with no backend yet: sysinfo, session, tty, timer, blockclaim, prealloc,
+loopdev (md(4)).
+
+WLDE libsys: battery, backlight, disk, gpu, net, ns, usage have a Linux file and an absent `_other`; hotplug has
+linux (uevents + /proc mounts) and fbsd (kqueue on /dev + EVFILT_FS; /dev/devctl is one reader, and devd on stock holds
+it); pty and shm are POSIX in `_other`; proc is /proc on Linux and sysctl on the BSDs (fbsd, obsd, nbsd); peer (who is at a
+socket) has linux, fbsd, obsd and nbsd files. A wrapper of a kernel facility is tagged by the OS (pdeath_linux through prctl, pdeath_fbsd through
+procctl), never by which header pmusl also exports as a linux-api: MICE/FreeBSD and stock FreeBSD share the fbsd file.
+A shadow file or the hash in passwd is chosen by what the libc has. watch has inotify (which musl gives on every MICE
+kernel) and no kqueue file for a BSD libc.
+
+Facilities written twice across the trees, which become one noun each:
+- the sandbox: nac (MICE) and libsys ns (WLDE) are one facility, namespaces on Linux and jails with nullfs on FreeBSD
+- device events: mdev (ARUU, uevents) and libsys hotplug (WLDE): one noun, uevents on Linux, kqueue on /dev on
+  FreeBSD (devctl is exclusive), read by mdev, drived and wlde-input
+- process tables: ARUU proc and libsys proc
+
+## Tools, init and images (layers 3, 4, 0)
+
+- ARUU cmd/linux holds 24 tools. Linux by nature, they stay and say so: unshare, pivot_root, switch_root. The others
+  are missing nouns: swap (swapon, swapoff, mkswap, swaplabel), rtc (hwclock), modules (insmod, rmmod, lsmod,
+  modprobe, depmod: kld on FreeBSD), vt (chvt, ctrlaltdel, vtallow), media (eject), block (blkdiscard, fsfreeze,
+  readahead, freeramdisk), tun (tunctl). mount, umount, mountpoint and sysctl are in cmd/extra, which every kernel builds.
+- On the FreeBSD disk dmesg has no backend.
+- rats has one rc.boot, which sources the kernel's steps (files/rc.boot.TAG, installed as /etc/rc.boot.kernel: a
+  kernel_early before the keyboard layout and a kernel_late after it), and one tty@.sv whose consoles and terminal
+  are kernel/K/vars (KERNEL_TTYS, KERNEL_TERM).
+- Images: one builder, `scripts/image.sh SYSTEM KERNEL`, which bootstraps the root from a store and checks the layout;
+  how a disk of K is made (loader, filesystem, partitions) is kernel/K/boot, sourced by it: mkiso and limine for
+  Linux, makefs and mkimg for FreeBSD (docs/BUILDING.txt, "Images"). For a kernel the host does not run, boot_remote
+  builds the disk on the machine that does (scripts/fbsd-vm.sh for FreeBSD), until cross building
+  (docs/TARGETS.txt) replaces it. The packages of FreeBSD are built by kernel/fbsd/packages.sh.
+- libpkg/target.c exports each fact of the target once: MICE_TARGET_TRIPLE, _ARCH, _LIBC, _ID, _SYSROOT and MICE_KERNEL
+  (the tag). The tools are CC, CXX, AR, AS, LD and RANLIB, and MICE_TARGET_TOOL_* in what asks for others.
+
+## Adding a kernel
+
+The kernel is known in one place, kernel/K/vars; K, the directory, is the tag that names its files (kernel/K,
+deps_K, rc.boot.K, nac_K.c). kernel/kernels.sh is the one reader of it (kernel_var, kernel_by, kernel_table) and an
+unknown kernel is said once on stderr and fails, never taken for linux. The four keys of the registry are
+KERNEL_UNAME (uname -s), KERNEL_TRIPLE_WORD (the word of a target triple, after a dash), KERNEL_TRIPLE_SYSTEM (the
+system part of the triple of a machine running it) and KERNEL_HEADERS (its directory of lib/include/kernel-specific).
+The shell scripts source kernels.sh; a C tool gets a table generated from the vars when it is built (ninqu.rules,
+KERNEL_ROW and KERNELS_H make libpkg's kernels.h, which is not committed); sysinst carries the table as a file
+that its port writes from the vars (lib/sysinst/kernels); its SOURCE names kernel/kernels.sh and
+kernel/*/vars, so a kernel added or its vars changed changes its hash and nothing else of kernel/ does. ccwrap has no rule of a
+kernel and no table: what differs by kernel is the libc's. The wrapper of the libc has no
+table: its kernel is the one the libc was built for, and the directory of that kernel's headers is KERNEL_HEADERS of the registry, which
+the port of the libc passes to its build (its SOURCE names kernel/*/vars too). The checklist:
+
+  1. kernel/K/{vars,base,system,boot,live}: the registry keys above, then what a recipe is told.
+  2. ports/kernel/NAME and NAME-headers, and kernel/K/ports for the ports that differ.
+  3. cmd/nac/nac_K.c (nac_other.c is chosen without it), cmd/sysinst/scripts/{platform_K.sh,toolchain_K} (platform_other.sh
+     stands in without it), cmd/live/init_K.
+  4. a kernel/K/boot disk, and shared/bootmedia_K.c if it uses mkiso and mkimg.
+  5. the llvm overlay's recipe (case $MICE_KERNEL). ccwrap needs nothing: its rules are the target's, not a kernel's.
+  6. pmusl: src/K and a line in its scripts/lists/kernels; then scripts/mice/libc.sh says which of src/mice/internal/kernels.h,
+     src/mice/arch/K_numbers_ARCH.h, src/mice/K and the entry detection of src/mice/arch/crt_arch_*.h are missing. Every
+     kernel/K needs a line there: for k in $(ls kernel); do sh ports/base/pmusl/src/scripts/kernels.sh has $k || echo $k; done
+
+## Display and input (layer 5)
+
+drawd has the contract (struct present: peer, wayland, kms, fb) and the input service has its own (struct source:
+devices with a tagged reader, record); the launcher has console and devmajor with files per system and escape with
+files per protocol (escape_evdev on evdev, escape_wscons on wscons). The framebuffer presenter is ndraw's (fb_fbdev,
+fb_wsdisplay_nbsd, fb_wsdisplay_obsd) and drawd's to_fb; the wscons reader is devices_wscons. Anonymous shared memory
+is by kernel file (ndraw draw/common|KERNEL; WLDE shm_*; neuswc/neuwld anonymous_*): memfd on linux, SHM_ANON on FreeBSD,
+named shm elsewhere. pmusl warns at call sites of linux-api and FreeBSD extensions (non-portable, non-POSIX, or
+emulated; docs/LIBC.txt, "Warnings"). neuswc's xserver still has kernel #ifs.
+
+## A kernel that is not a Unix
+
+What it implements, and nothing else: the libc's kernel operations (as midipix carries musl on NT and Fuchsia's libc
+grew from musl), kernel/K, the spawn, fdpass and shm nouns, a presenter and an input source. Everything above those
+is the same code. Plan 9 is the nearest in spirit (its namespaces are what libns serves as files). WLDE runs on the kernels MICE has, Plan 9, Haiku and Fuchsia among them; never on Windows or macOS.
+
+## Where each kernel stands
+
+Linux is the reference: every layer has its file.
+
+### FreeBSD
+
+FreeBSD first, OpenBSD later and only its kernel and firmware. Of any BSD only the kernel
+and firmware are taken; everything above them is MICE's, musl included.
+
+scripts/image.sh systems/cli/system fbsd OUT, with the build machine up (scripts/fbsd-vm.sh up), builds the packages on
+FreeBSD with dtr (kernel/fbsd/packages.sh) and makes a UEFI disk by installing them with spc: the kernel, its loader and MICE's musl, then systems/cli changed by
+kernel/fbsd/system. In qemu it boots to a login, gets an address by DHCP, and runs git, doas, vis, mandoc and spc. The
+steps to run it are in docs/WORKFLOW.txt, "The FreeBSD kernel". Native building in the VM comes first; cross building
+from Linux needs the same sysroot work (docs/TARGETS.txt, "Cross building").
+
+What differs by kernel is data: kernel/NAME/ holds the compiler, the tools and the package lists, and a port's
+`deps_NAME` and `files NAME_TAG` replace Linux's. No recipe asks which system it is on. Every port of the cli system
+builds against musl in a fresh root, twice: the first pass by the machine's own compiler, which names no musl, so dtr is
+told MICE_ALLOW_TAINTED; the second in a view of what each port declares. The libc, the headers and the compiler:
+
+- Triple x86_64-unknown-freebsd15.1-musl. The OS stays freebsd, because the kernel stamps a program by its ELF OS/ABI
+  and one that says SYSV is a Linux program to it. The wrapper of the libc gives the startup files and the libraries itself (the driver
+  of freebsd asks for crtbegin and libgcc, which musl has not; ccwrap gives the wrapper the arithmetic of its compiler), and ccwrap
+  links a program static and a library shared. The c++ library of the
+  release is made for its own libc, so the port libcxx of kernel/fbsd/ports makes libc++, its abi and the unwinder
+  for musl.
+- The API of programs is musl's: mount() with MS_*, reboot(RB_POWER_OFF), epoll, getrandom. What only the kernel has (the
+  ioctls of a driver, the records of its tables, jail, nmount) is in the package freebsd-headers: the release's headers,
+  and where musl has a header of the same name the kernel's is freebsd/NAME. The ones that only define a type musl defines
+  too (sys/_timespec.h) say so and nothing else (ports/kernel/freebsd-headers/own.sh).
+- People are the text files passwd, shadow and group, which musl reads. ARUU's master.passwd and pwd.db backends are gone.
+- A program that configure takes for a BSD libc (git: arc4random, opendoas: UID_MAX) is told what musl has in its recipe,
+  never by the name of the kernel.
+- The compiler is llvm as kernel/fbsd/ports has it, clang and lld out of the release's base.txz, until the tree's
+  llvm builds for that kernel.
+- FreeBSD's own libc is not on the disk (ports/old/freebsd-libc).
+
+Already without a Linux assumption: libpkg names a FreeBSD target (`<arch>-unknown-freebsd`) and dtr takes --target and
+--libc; ARUU picks its files by tag (scripts/tags.sh); WLDE builds and passes its tests on FreeBSD 15.1; llvm targets
+FreeBSD without patches; mount, umount, mountpoint, sysctl, df and stat -f read the kernel's tables (ARUU
+shared/libutil: filesystem_bsd.c, kvar_bsd.c); nac has a jail and nullfs backend (cmd/nac/nac_fbsd.c); the image is
+made by loader.efi (kernel/fbsd/boot).
+
+Still Linux's: the live image's early boot (live init, coldplug, modules), mkiso and mkimg (limine and a Linux kernel),
+sysinst's platform_linux.sh.
+
+Missing, in the order wanted:
+- Network: addresses come by DHCP at boot; nothing configures a static or wireless link.
+- Tools: a file as a device for mount -o loop (loopdev_other.c says so: md(4) frees nothing at the umount, so the umount
+  must detach what the mount made), swapon, swapoff, mkswap, hwclock, kernel modules (kldload), su, passwd, dmesg.
+- sysinst's platform_fbsd.sh, and check-repro on the packages.
+- The kernel and firmware built from source with our toolchain.
+- The GUI: graphics drivers are not in the base kernel (drm-kmod and its firmware, built from their sources), then the
+  Wayland stack, ndraw and WLDE.
+
+Other architectures, the libc's open items and the kernel differences that cannot be closed are in docs/LIBC.txt, "The
+FreeBSD backend".
+
+### NetBSD, OpenBSD, DragonFly
+
+Nothing of MICE builds on them yet. NetBSD is the first kernel to add by these rules alone, which tests them: its libc
+builds and passes libc-test (docs/LIBC.txt, "The NetBSD backend"; docs/TODO.txt).

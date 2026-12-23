@@ -1,0 +1,24 @@
+.Dd December 23, 2026
+.Dt FSFREEZE 1
+.Os aruu
+.Sh NAME
+.Nm fsfreeze
+.Nd suspend access to a filesystem
+.Sh SYNOPSIS
+.Nm fsfreeze
+.Op Fl f
+.Op Fl u
+.Ar (\-f | Fl u)
+.Ar mountpoint
+.Sh DESCRIPTION
+.Pp
+.No freeze or unfreeze a filesystem to allow safe backups
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No force the operation
+.It Fl u
+.Pp
+.No unbuffered output
+.El

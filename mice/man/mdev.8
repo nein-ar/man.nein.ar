@@ -1,0 +1,32 @@
+.Dd December 23, 2026
+.Dt MDEV 1
+.Os aruu
+.Sh NAME
+.Nm mdev
+.Nd gives the kernel's devices their owner, mode and place, and runs what mdev.conf says for them
+.Sh SYNOPSIS
+.Nm mdev
+.Op Fl d
+.Op Fl f
+.Op Fl s
+.Op Fl v
+.Op Fl s | Fl d Op Fl f
+.Op Fl v
+.Sh DESCRIPTION
+.Pp
+.No mdev reads /etc/mdev.conf, BusyBox mdev's table, a line each: "[\-][$VAR=]regex user:group mode [=path|>path|!] [@cmd|$cmd|*cmd]", or "@major,minor[\-minor] ..." for a device by its numbers. the regex is matched against the device's name under /dev, or with $VAR= against the event's VAR (SUBSYSTEM, MODALIAS, DEVPATH...). the first line that matches is taken, and one starting with \- is taken and the matching goes on. =path moves the node there, >path moves it and leaves a link, ! takes it away. @cmd runs once the device is added, $cmd before it goes, *cmd both, through sh with the event's fields and MDEV, the device's name, in the environment. the kernel's devtmpfs makes and removes the nodes, mdev gives them what the table says. run with no option, it is a hotplug helper and takes the one event in its environment
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl s
+.Pp
+.No set every node there is now, and stop
+.It Fl d
+.Pp
+.No listen to the kernel's events and stay, having had every device there already say again that it was added
+.It Fl f
+.Pp
+.No in the foreground, which mdev always is: for BusyBox's command lines
+.It Fl v
+.Pp
+.No say each node it sets
+.El

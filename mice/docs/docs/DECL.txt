@@ -1,0 +1,104 @@
+=== THE DECLARATION GRAMMAR
+===========================
+
+One grammar for system definitions and app manifests: operators say what
+happens, words say where. Reader: ports/pkgtools/libpkg/decl.c.
+
+    system cli                    the first statement: the kind and its name
+    packages.*.gl = 1             . owns, * is every one, = assigns
+    wlde.theme = "dusk"           a value with blanks or marks is quoted (\" \\ \n)
+    wlde.service.greeter = 1      1 on, 0 off
+    eiwd = -                      removed
+    type."image/*".glyph = photo  a part holding a dot is quoted
+    mesa {                        braces only prefix what is in them, over several lines
+        gl = 1
+        vulkan = 0
+    }
+
+"#" starts a comment, indentation means nothing, and the braced and dotted forms read as the
+same statements in the same order, so a later one wins. The dotted form is the canonical one.
+
+SYSTEMS
+-------
+
+Flags are built, settings are not: a statement of two parts "package.name" is a flag when the port has a use/name, else a
+setting the port declares in its appma (APP MANIFESTS), else an error. A setting is in no hash; spc bootstrap gives the
+package's hook (hooks/settings, hook.h) the root and, on stdin, NAME=VALUE for each setting of the port, the system's value or
+the default.
+
+    system desktop
+    from = cli                    that system's statements first, then these
+    packages.*.gl = 1             a flag for every package
+    wlde = 1                      a package of the system
+    linux.cmdline = "quiet"       saying anything of a package takes it in
+    wlde.service.greeter = 1
+    wlde.theme = dusk
+    vis.lexers = 1
+    mesa.vulkan = 0
+    eiwd = -                      not wanted, with all that was said of it
+
+A name under a package is a flag the port has or a setting the port declares; any other is an
+error naming it. "-" undoes an inherited statement, 0 says off. A flag says the same in every
+port, so packages.*.gl is a flag of each package that has one called gl, and one named by no
+package of the system is an error. musl.armalloc = 0 and musl { armalloc = 0 } are the same
+statement; it takes musl into the system if it was not there, and a package taken out takes
+its flags with it. The last statement about a flag wins, an inherited one included.
+
+APP MANIFESTS
+-------------
+
+This replaces the old form of appma 1 outright, under the same number: no reader of both.
+
+    appma 1
+    id = mandoc
+    name = mandoc
+    comment = "formatting for manpages"
+    license = ISC
+    upstream = https://mandoc.bsd.lv
+    maintainer = shrub900
+
+A port's appma also says its dependencies, which ports/README.md shows:
+
+    deps.link.libz = library              when, which, and what is used of it
+    deps.link.mesa.use = gl               only with that use flag
+    replaces.wayland = 1
+    provides.yacc = "/bin/yacc"
+
+    reaches = link                        a change of this package reaches others through its headers and archives alone
+
+A package that says "reaches = link" (pmusl) is told to the hooks of what is built with it as a dependency linked in ("/"),
+though it is of the base: a change of its code is linked again by the stale hook and not compiled again. One that does not say
+it (llvm, ccwrap, aruu, pkgtools) is a tool of the base, "*", and a change of it is a change of what was compiled.
+
+What was keyed is a path (WLDE's shared/libappma/appma.h has the keys):
+
+    action home label=home args=~         action.home.label = home
+                                          action.home.args = "~"
+    cap thumb image/png image/jpeg        cap.thumb = "image/png image/jpeg"
+    type inode/directory glyph=folder     type."inode/directory".glyph = folder
+    tag system browse                     tag.system = 1
+                                          tag.browse = 1
+    lang es, then the lines it changes    lang.es.name = "archivos"
+
+A port that has settings declares them, and has a hook for them:
+
+    settings.cmdline = "console=ttyS0"    its name and its default
+    settings.cmdline.about = "what the kernel is given at boot"
+
+A port with settings and no hooks/settings is an error. Today: linux.cmdline (written to etc/cmdline of the root, which
+kernel/linux/boot gives the image) and wlde.theme (etc/wlde/statedb, the administrator's layer).
+
+No grouping such as identity. or legal.: a part of a path is there when it owns something.
+
+WHERE IT STANDS
+---------------
+
+- Manifests are in this form: ports/ (read by libpkg's info.c through decl.c) and WLDE (libappma).
+  WLDE vendors decl.[ch] from ports/pkgtools/libpkg, it does not depend on MICE: change both.
+- Systems are systems/*/system (libpkg system.c; "spc system FILE [change...]" resolves one). Taken:
+  "name = 1|build|0|-", about, from, and the flags and settings above. "spc system" prints them after the packages.
+  Settings are checked against the ports at bootstrap, not when the file is read (a system file knows no port).
+- spc bootstrap hands every dtr run all the flags of the system as one --use list: "gl,pmusl:armalloc,-mesa:vulkan"
+  (dtr's --use takes pkg:flag, "-" before it for off, a word without a package for every one). A package's hash
+  holds the flags of what it links, so each run needs all of them. A flag its port does not have is refused before
+  anything is built.

@@ -1,0 +1,31 @@
+.Dd December 23, 2026
+.Dt RM 1
+.Os aruu
+.Sh NAME
+.Nm rm
+.Nd remove files
+.Sh SYNOPSIS
+.Nm rm
+.Op Fl R
+.Op Fl f
+.Op Fl i
+.Op Fl r
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No remove files and directory hierarchies
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No ignore nonexistent files and never prompt
+.It Fl i
+.Pp
+.No prompt before every removal
+.It Fl R
+.Pp
+.No remove directories and their contents recursively
+.It Fl r
+.Pp
+.No remove directories and their contents recursively
+.El

@@ -1,0 +1,23 @@
+.Dd December 23, 2026
+.Dt MKDIR 1
+.Os aruu
+.Sh NAME
+.Nm mkdir
+.Nd create directories
+.Sh SYNOPSIS
+.Nm mkdir
+.Op Fl m Ar mode
+.Op Fl p
+.Ar name ...
+.Sh DESCRIPTION
+.Pp
+.No create directories at specified paths
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl p
+.Pp
+.No create parent directories as needed
+.It Fl m Ar mode
+.Pp
+.No set file mode bits for created directories
+.El

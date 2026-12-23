@@ -1,0 +1,672 @@
+|-------------------------|       ____  __  ________    ____  _____   ________
+| BUILDING MICE           |      / __ )/ / / /  _/ /   / __ \/  _/ | / / ____/
+|-------------------------|     / __  / / / // // /   / / / // //  |/ / / __
+| From a clean checkout   |    / /_/ / /_/ // // /___/ /_/ // // /|  / /_/ /
+| to a bootable image.    |   /_____/\____/___/_____/_____/___/_/ |_/\____/
+|-------------------------|
+=~=~=~=~=~=~=~=~=~=~=~=~=~=
+
+How to go from a checkout to a bootable image, and to run one in qemu, for whoever builds MICE.
+
+Build with 'scripts/selfhost.sh' and make the images with 'scripts/image.sh': every port is built inside a MICE rootfs entered with
+nac, so nothing of the host takes part. Building on the host by hand, described
+below, is for working on the bootstrap itself. There the ports see the host's
+headers and libraries. Nothing needs root.
+
+The day to day of changing a tool or a port is in WORKFLOW.txt.
+
+=== WHAT YOU NEED
+=================
+
+On Alpine:
+
+    apk add build-base clang21 git curl tar xz zstd patch rsync \
+        cmake ninja-build xorriso cpio
+
+On other x86-64 Linux hosts, install the equivalent tools. The host needs
+a C compiler that can link statically, make, and working 'clang' and
+'clang++' commands with a host C++ standard library for bootstrap LLVM.
+
+For a raw disk image instead of an ISO, add 'parted', 'dosfstools', and
+'mtools'. To boot the result, add 'qemu-system-x86_64'.
+
+=== GET THE SOURCE
+==================
+
+    git clone https://github.com/xplshn/MICE
+    cd MICE
+    git submodule update --init
+
+ARUU is a submodule at 'ports/base/aruu/src'. The build compiles ninqu and
+libutil from it, so the checkout is incomplete without it.
+
+=== BUILD THE HOST TOOLS
+========================
+
+    make all
+
+This produces dtr, spc, nac, mkiso, mkimg, and sysinst under 'result/'. The
+first run compiles ninqu before anything else.
+
+'make all' is a group of DTR SPC NAC MKISO MKIMG SYSINST. To build one, name
+it: 'make MKISO'. Run one target per invocation.
+
+=== ADD THE TOOLS TO THE SEARCH PATH
+====================================
+
+    export PATH="$PWD/result/ports/pkgtools/spc:$PATH"
+    export PATH="$PWD/result/ports/pkgtools/dtr:$PATH"
+    export PATH="$PWD/result/cmd/nac:$PATH"
+
+Recipes call dtr, spc, and nac by name. The copies just built must come before
+any other copy on the host.
+
+=== BUILD IN STAGES (THE WAY TO BUILD)
+======================================
+
+    sh scripts/selfhost.sh alpine    # stage 1: an Alpine minirootfs builds a MICE rootfs
+    sh scripts/selfhost.sh mice      # stage 2: that MICE rootfs builds the next one
+
+Stage 1 downloads the Alpine minirootfs (checked against its .sha256), builds
+the tools in it, and bootstraps 'result/rootfs/stage1' with LLVM and what a
+build needs. Stage 2 runs inside stage 1 through nac, with no other OS, into
+'result/rootfs/stage2'. Its dtr cache, 'var/pkg/dtr/cache', is the store the images are made from.
+
+    WORK      where everything goes, 'result/' by default
+    SYSTEM    the stages' system, 'systems/wlde/system' by default;
+              'systems/cli/system' makes the console image
+    STORE     a directory of archives to reuse (LLVM, cmake) instead of
+              building them
+
+The packages are built from a clean export of the committed tree (WORKFLOW.txt, "A change to a
+port"), so commit and run 'scripts/export-src.sh' before 'selfhost.sh'. Keep STORE in step with the
+recipes: 'scripts/check-store.sh' must pass before an image is made. Give the CLI image its
+own WORK, away from the desktop image's, and keep it on a disk with room: a rootfs with LLVM needs several GB.
+
+A build that fails stops the stage and leaves it as it is: fix the port and
+run the same command again, and what was built is not built twice.
+
+=== IMAGES
+==========
+
+    sh scripts/image.sh SYSTEM KERNEL [OUT]
+
+A disk of a system on a kernel, from the archives of a store alone: no compiler and no network, as root. SYSTEM is
+'systems/NAME/system', or '-' for the system the machine was made from. KERNEL is the tag of the kernel (linux, fbsd).
+
+    WORK      where the root and the images go, 'result/' by default
+    STORE     the archives, with an index (spc index); the kernel's default is in its boot file
+    ASSEMBLE  the root in memory installs the list as it boots (cmd/live/init_KERNEL and live.sh, cmd/live/system
+              and kernel/KERNEL/live): a smaller root in memory and a slower boot
+    CMDLINE   linux: the kernel's command line
+
+A system of systems/ names no kernel. kernel/KERNEL/system names what every system of that kernel has, which for both
+kernels is the port of the kernel and of its headers, under the same shape of name (linux and linux-headers, freebsd
+and freebsd-headers) in ports/kernel. Whoever installs a system passes the kernel's file after it: image.sh,
+selfhost.sh, sysinst and the media's store.
+
+The script bootstraps a root of the system and of kernel/KERNEL/system with spc, checks it against docs/LAYOUT.txt,
+and asks kernel/KERNEL/boot for the rest. That file is sourced and says only how a disk of the kernel is made: the
+tools it needs (BOOT_TOOLS), where its archives are (BOOT_STORE), the name of the disk (boot_name), the disk made of
+the root (boot_disk), and when the kernel needs them the store the disk carries (boot_media), the list an initramfs
+installs (boot_list), the system a machine was made from (boot_system), the root made ready for its disk (boot_root)
+and the machine that builds it when this one does not run the kernel (boot_remote). The header of scripts/image.sh
+has the signatures.
+
+- linux: an ISO, written by mkiso and booted by limine (the section "Build the boot image" below). The media's store
+  holds what the image and an install from it need, plus the packages scripts/store-extras names, and the root carries
+  the committed tree in /src. The ISO is named 'mice_YYYY_MM_DD_HHMMSS+ZZZZ.iso', 'mice-gui_' for a system that has
+  wlde, and '-boot' after the name when ASSEMBLE=1. On a MICE system, 'sh /src/scripts/image.sh - linux' makes the
+  image the machine was made from, out of its own store (STORE=/store and WORK=/work when run from the media).
+  'scripts/check-store.sh store system...' says what a store lacks; an image whose store lacks a package is not made.
+- fbsd: an ISO booted by the kernel's loader.efi, which loads the UFS root whole into memory, with a GPT in its first
+  sectors so it boots from a USB stick too, made by the build machine's makefs and mkimg. The packages are built on FreeBSD (kernel/fbsd/packages.sh builds them into FBSD_ROOT, whose
+  cache is the store), so on a machine that does not run FreeBSD boot_remote does it all on the build machine of
+  scripts/fbsd-vm.sh: it sends the committed tree, builds dtr and spc there, builds the packages, runs image.sh there
+  and brings the disk back (WORKFLOW.txt, "The FreeBSD kernel"). That machine stands in until the disk can be built
+  on Linux (TARGETS.txt, "Cross building"); then boot_remote goes and the rest of the file stays.
+
+Why image.sh takes the place of the image part of selfhost.sh, and goes beyond it to every kernel, instead of
+wrapping it: that part was one kernel's disk written into a script that also builds the stages, and a second kernel
+had a second script (fbsd-image.sh, with fbsd-build.sh and the packages script beside it) that repeated the bootstrap
+of the root and named its own paths. What the two share is the bootstrap, the system, the store and the layout check, and that is image.sh; what differs is
+the loader, the filesystem and the partitions, and that is data of the kernel in kernel/K/boot, where a third kernel
+adds a file and no branch. selfhost.sh keeps what only the stages are (alpine and mice), and an ISO of a stage is
+'STORE=result/rootfs/stage2/var/pkg/dtr/cache' given to image.sh. scripts/release.sh calls image.sh for its four images.
+
+=== NAC
+=======
+
+nac runs a command inside a directory as its root, the way chroot does, but
+as the user who runs it: it unshares a user and a mount namespace, so it
+needs no root, only a kernel that allows unprivileged user namespaces. What
+the command needs from outside is bound in by name. selfhost.sh enters the
+stages with it, and so can you, to build or fix one port without running a
+whole stage again:
+
+    result/cmd/nac/nac --root result/rootfs/stage1 \
+        --proc /proc --dev /dev --tmpfs /tmp \
+        --bind "$PWD:/src" \
+        --setenv PATH /bin/suck:/bin \
+        --setenv HOME /tmp \
+        --setenv SSL_CERT_FILE /etc/ssl/certs/ca-certificates.crt \
+        --chdir /src -- dtr -y make --no-deps <name>
+
+That builds the port from this checkout with stage 1's own compiler
+('/bin/suck' is where LLVM lives) and libraries, and its archive lands in
+'result/rootfs/stage1/var/pkg/dtr/cache'. dtr reuses an archive whose name,
+version and release match the recipe, so a changed port needs its RELEASE
+raised or it is not built again. To put the archive into stage 2, bind
+stage 2 in and let stage 1's spc install it there:
+
+    result/cmd/nac/nac --root result/rootfs/stage1 \
+        --proc /proc --dev /dev --tmpfs /tmp \
+        --bind "$PWD/result/rootfs/stage2:/target" \
+        --setenv PATH /bin -- \
+        spc --force --rootfs /target install \
+        /target/var/pkg/dtr/cache/<archive>.spc.tzst
+
+(copy the archive into stage 2's cache first), then 'image.sh' makes
+the image again. A shell in the rootfs is the same command with 'sh' at its
+end. Other options bind read-only ('--ro-bind'), lay a writable layer over a
+directory ('--overlay'), or take away the network ('--unshare-net'): run nac
+alone for the list.
+
+dtr's '--sandbox' is not this. It runs a recipe through nac over the host's
+own '/', which keeps the host from being written but still builds against
+the host's libraries.
+
+=== BY HAND ON THE HOST
+=======================
+
+The rest of this file, up to the image, is what selfhost.sh does in stage 1,
+done on the host. A port built
+this way finds the host's headers and libraries before the rootfs's: on a
+host whose libc is not musl dtr refuses it as tainted (see TAINTED
+PACKAGES), and on a musl host it links against what the host has and the
+image may not, or fails when the host lacks one. Use the stages for images.
+
+=== SET UP WORKING DIRECTORIES
+==============================
+
+    export WORK=$HOME/mice-build
+    export ROOTFS=$WORK/rootfs
+    export STORE=$WORK/store
+    mkdir -p "$ROOTFS" "$STORE"
+
+Keep the rootfs, the build scratch space, and the store on real disk. A rootfs
+with LLVM needs several GB at the build's peak.
+
+=== PREPARE THE PORTS TREE
+==========================
+
+'systems/cli' does not contain LLVM, but ARUU builds with clang: its
+appma lists llvm to build. A clean rootfs needs the bootstrap LLVM recipe
+because the ordinary recipe reuses a compiler and runtimes already in the
+rootfs. The overlay is a layer of ports (TARGETS.txt, "Layers"), listed in the
+tree's 'ports/overlay'. Add it to a scratch copy so the checkout, copied into
+'/src' later, does not list it. Keep '$WORK' outside the checkout.
+
+    mkdir -p "$WORK/source"
+    rsync -a --delete --delete-excluded \
+        --exclude='.git' --exclude='result' \
+        --exclude='*.iso' --exclude='*.img' \
+        ./ "$WORK/source/"
+    export PORTS="$WORK/source/ports"
+    dtr --rootfs "$ROOTFS" --ports "$PORTS" overlay "$PWD/overlays/bootstrap"
+
+=== REUSE A PACKAGE ARCHIVE (OPTIONAL)
+======================================
+
+If a MICE ISO carries the ordinary LLVM archive and its compiler can run
+on this host, reuse it with the ordinary ports tree.
+
+If a MICE ISO is at hand, lift the archive out of it:
+
+    xorriso -osirrox on -indev /path/to/old.iso \
+        -extract '/llvm+21.1.8-4.spc.tzst' \
+        "$STORE/llvm+21.1.8-4.spc.tzst"
+
+'-extract' takes a destination file path, not a directory. Then put a copy
+where dtr looks first:
+
+    mkdir -p "$ROOTFS/var/pkg/dtr/cache"
+    cp "$STORE/llvm+21.1.8-4.spc.tzst" "$ROOTFS/var/pkg/dtr/cache/"
+    export PORTS="$PWD/ports"
+
+dtr checks the cache and the store before it builds anything. The archive name
+must match NAME, VERSION, and RELEASE in the recipe:
+
+    grep -E '^(NAME|VERSION|RELEASE)=' ports/develop/llvm/ndmake.sh
+
+This checkout has llvm, version 21.1.8, release 4. Any other '*.spc.tzst' that
+matches its current recipe can skip its build the same way.
+
+=== BOOTSTRAP THE ROOTFS
+========================
+
+Options come before the operation; spc stops parsing them at the first
+non-option word.
+
+    export MAKESYSPATH="$ROOTFS/share/mk"
+    spc --rootfs "$ROOTFS" --ports "$PORTS" \
+        bootstrap "$PORTS/../systems/cli/system" llvm=build
+
+'= build' marks a build-only package. Bootstrap builds it when a target
+needs it and prunes it once every target has finished. The same mechanism
+drops 'linux-headers'. A disk install keeps it: sysinst adds the toolchain
+('cmd/sysinst/scripts/toolchain', LLVM included, and toolchain_KERNEL, the headers of the kernel it
+is installed on) to whatever system it installs.
+
+Bootstrap resolves the whole system into one dependency plan before building
+anything: build-time deps first, then link-time deps, then runtime deps. An
+unattended run that hits a file conflict can pass '--conflict replace' or set
+'SPC_CONFLICT=replace'; a terminal run defaults to asking.
+
+'MAKESYSPATH' points the rootfs's bmake at '/share/mk'. dtr puts '$ROOTFS/bin'
+ahead of the host PATH during recipes, so later ports run that bmake. Without
+the variable, the first BSD make port after bmake fails with 'make: no system
+rules (sys.mk)'.
+
+dtr prints a build plan per package and skips anything already installed. An
+interrupted run resumes by running the same command again.
+
+=== WHEN A PACKAGE FAILS
+========================
+
+Fix the port's 'ndmake.sh', then retry that package alone:
+
+    dtr --ports "$PORTS" --rootfs "$ROOTFS" -y make <name>
+
+A failed attempt can leave stale trees and a stale archive. Remove both before
+retrying:
+
+    rm -rf "$ROOTFS"/var/pkg/dtr/build/*/*"<name>"*
+    rm -f  "$ROOTFS"/var/pkg/dtr/cache/"<name>"+*.spc.tzst
+
+To see what is installed:
+
+    spc --rootfs "$ROOTFS" list --installed
+
+Bootstrap ends with two pruning passes. The first removes every build-only
+entry. The second walks runtime 'depends' from the system's packages and removes every
+installed package outside that closure. The result is the package set the
+image ships.
+
+'spc autoremove' cannot do that job. Removing a package also drops the
+'required_by' edges from it to its runtime dependencies, and an empty
+'required_by' means the package was requested directly. Autoremove would keep
+those dependencies forever. The closure pass uses the system as the authority
+instead.
+
+=== TAINTED PACKAGES
+====================
+
+A package is clean when a musl toolchain built it in a musl userland. dtr
+refuses to build otherwise: a compiler that does not target musl, or another
+libc's loader visible to the build, means host headers and libraries can
+leak in.
+MICE_ALLOW_TAINTED=1 builds anyway. Such a package carries
+'/var/pkg/taint/NAME', 'spc bootstrap' lists it when it ends, and 'mkiso'
+refuses a rootfs with one unless given '--allow-tainted'.
+
+=== INCLUDE THE SOURCE TREE
+===========================
+
+/src is not created by bootstrap. Populate it before making the image, or
+the installed system cannot rebuild a package:
+
+    sh scripts/export-src.sh "$ROOTFS/src"
+
+It writes a clone of the tree as committed, one commit deep, with ARUU and
+WLDE at their recorded commits, so /src is the published repository and
+nothing else: no result/, no untracked or edited files. Its origin is the
+public repository, so 'dtr sync' brings /src up to date.
+
+=== BUILD THE BOOT IMAGE
+========================
+
+    result/cmd/mkiso/mkiso --rootfs "$ROOTFS" \
+        --out "$WORK/mice-slim.iso" --store "$STORE" \
+        --scratch "$WORK/mkiso"
+
+'--scratch' is the staging tree for the ISO and its boot files. The default,
+'/var/pkg/mkiso/build', needs write access to the host's '/var/pkg', so point
+it somewhere writable when not running as root.
+
+'--store' stages every '*.spc.tzst' in that directory on the media and labels
+the volume 'MICESTORE'. Keep the store outside the rootfs: mkiso prunes
+'var/pkg/dtr/cache' and 'var/pkg/dtr/build' from the initramfs, but not
+'var/pkg/dtr/store', so an in-rootfs store would be packed twice.
+
+mkiso needs 'xorriso' and 'zstd', and the 'limine' package in the rootfs.
+It writes the initramfs's newc archive itself, every file root's. It compresses
+the whole rootfs into '/boot/rootfs.cpio.zst', writes a limine configuration,
+and builds a single-stage image. The kernel unpacks the rootfs into RAM and runs
+'/bin/origo' directly. There is no partition step and no switch_root.
+
+With '--media-init cmd/live/media-init', which kernel/linux/boot passes, the rootfs
+stays on the media instead, a tree under '/live/root' compressed with zisofs. The
+initramfs holds that script and aruu-box alone, mounts the tree read only, lays a
+tmpfs over it for what is written and switches to it. Memory then holds what
+runs, not the whole system.
+
+=== BOOT IT
+===========
+
+    qemu-system-x86_64 -m 512M -cdrom "$WORK/mice-slim.iso" \
+        -nographic -serial file:boot.log
+
+For a scripted session run qemu with '-display none', a serial console on a socket and PS/2 input
+only (the first key after a window manager starts is lost), and quit through the monitor. Root has an
+empty password. WLDE starts with 'wlde-launch wlde-session'. A touch test uses
+'virtio-multitouch-pci' and QMP 'input-send-event'. For a raw disk image on UEFI,
+'scripts/qemu-serial.py IMAGE WAIT::TEXT...' boots it with the console on a serial line and types
+the answers.
+
+The whole rootfs lives in RAM, next to the compressed module while it unpacks.
+512M is enough for the rootfs of 'systems/cli', about 135M decompressed. Smaller values
+fail partway through: the kernel logs 'Initramfs unpacking failed: write
+error' and origo cannot mount '/proc' or '/sys'.
+
+Under legacy BIOS nothing prints until the kernel starts logging, so a failure
+looks like a bootloader hang. Booting the same ISO through UEFI firmware
+('-bios /path/to/OVMF_CODE.fd') usually shows the kernel's message over
+serial.
+
+=== WRITE A RAW DISK IMAGE INSTEAD
+==================================
+
+    result/cmd/mkimg/mkimg --rootfs "$ROOTFS" \
+        --out "$WORK/mice.img" --size 4G --store "$STORE"
+
+mkimg builds the same single-stage image as a GPT disk with a FAT32 EFI system
+partition. It needs 'parted', 'mkfs.fat', and 'mtools' on the host.
+
+'--size' is the ESP size, not a cap added to the rootfs. It must exceed the
+compressed 'rootfs.cpio.zst' plus the kernel, or mkfs.fat fails late with
+'Disk full'. A 'systems/cli' rootfs fits the default 512M. A rootfs with LLVM and
+'/src' needs several GB. '--store' puts its archives on a second FAT32
+partition, labeled 'MICESTORE' and sized to them.
+
+=== INSTALL A COMPILER ON THE LIVE SYSTEM
+=========================================
+
+A store partition labeled 'MICESTORE' is mounted read-only at '/var/cache' by
+'/etc/fstab' when rc.boot runs 'mount -a'. '/src' already holds the ports
+tree. With no compiler and no network:
+
+    dtr install llvm
+
+'dtr install' installs only from an archive in the cache or store. It never
+builds. LLVM installs under '/bin/suck' ('clang', 'ld.lld', 'llvm-ar', and the
+rest), and dtr puts that directory ahead of '/bin' during recipe builds.
+
+=== THE TOOLCHAIN
+=================
+
+'cc', 'c++', 'cpp', 'as', 'ld' and 'ar' are '/bin/ccwrap' (the ccwrap
+package). Each is LLVM's unless ARUU's is asked for, in '/etc/toolchain' for
+the system or in TOOLCHAIN for a command. Both hold words: 'aruu' or 'llvm'
+is every tool, 'ld=aruu' one of them, and later words win:
+
+    TOOLCHAIN=aruu cc hello.c
+    echo ld=aruu > /etc/toolchain
+    ccwrap                  # which toolchain each tool is
+
+Both find the headers of the libc, the kernel and every package in
+'/lib/include': the wrapper of the libc (pmusl-cc, which ccwrap calls for
+clang and which is the libc's own, docs/LIBC.txt) gives it to clang, and the ARUU
+recipe configures ARUU's cc with it. A package puts its headers there by INCLUDEDIR, which libdmake.sh
+gives to each build system and a recipe reads; a build that leaves 'include/'
+in the package stops.
+
+ARUU has no c++, so 'aruu' leaves c++ LLVM's. Its 'as' does not read the
+assembly clang writes, so 'as=aruu' is of use only under ARUU's cc or on
+hand-written files. Without LLVM nothing falls back to ARUU on its own.
+'clang' and 'clang++' are always LLVM's. 'xelf' is installed by ARUU and
+takes no part in the choice.
+
+LINKING AGAIN. With MICE_LINKKIT naming a directory, ccwrap records what a build did: for each compile the headers it read
+(its own -MD depfile, or the one of the command when it asks for one, -Wp,-MD,FILE and -Wp,-MMD,FILE among them), in DIR/dep;
+for each link its words, its directory and the files of the build it was given, in DIR/link/ID. Those files go into DIR/pool once
+each by their hash (never the system's
+libraries), and past MICE_LINKKIT_MAX bytes (256 MB, named in libdmake.sh) copying stops and DIR/toobig says so. A compile with
+-MMD is told -Xclang -sys-header-deps, so that the system headers are listed too (a -MD beside -MMD is not looked at, whatever
+the order): the depfile it writes of its own is longer, which changes no link. One with -M or -MM makes no object and leaves no list, so DIR/incomplete
+says no kit can be kept; so does a link that compiles a source in the same command (cc main.c -o vis, whose headers and flags a kit has not), and the file says which. A command that only asks the compiler something (-dumpmachine, -print-*, --version) is no link and is not kept. ccwrap starts no process for a
+compile; 300 compiles of an empty file cost 3% more with it, the compiler writing the depfile. libdmake.sh sets MICE_LINKKIT
+to 'linkkit-ID' beside the build tree and wipes it when the tree is extracted again or cleaned.
+
+The built hook 'linkkit' (ports/pkgtools/hooks/built) keeps the kit in STORE/kits/NAME-INPUT.tar.zst, with a hash of each header read
+from outside the build, but only when it proves itself: it runs every link again, from an empty directory, with the words
+recorded (ports/pkgtools/hooks/lib/linkkit.sh, the one piece of sh the stale hook runs them with), and the bytes must be the staged
+file's, bare or after the one strip that gives them. A program changed after its link, a link that names a file of the build
+tree in an option (-Wl,--version-script=x, -T x, @file), a program no link ccwrap saw, a link of another link's output, a
+kit past its size: no kit, said once on stderr. A kit goes when its archive has left the store: the hook sweeps those of its
+own package, and scripts/rebuild-all.sh, the one thing that moves archives out of the store, moves the kits with them. dtr
+itself prunes nothing, so old archives and their kits stay until then.
+
+A program of the package is matched to the link that made it by its bytes, not its name (an install renames, and one link may
+give several files), so each link keeps a list of the files it gave and the strip step each needed.
+
+A package of the base that says "reaches = link" in its appma (pmusl, docs/DECL.txt) comes to the hooks as "/ NAME OLD NEW" like
+a library, so a change of the libc is linked again. What a compile reads of it is in the kit with a hash each: its headers,
+and the wrapper and conf of the libc (lib/ccwrap/libc names the wrapper), which put flags on every compile. The start files
+and libc.a are taken by the link again. A package that is itself in the closure of the base (byacc, bzip2, anything the base
+builds with) is not hashed with the base (a cycle), so its input says nothing of the libc. The built hook keeps beside the
+kit, in STORE/kits/NAME-INPUT.libs, a hash of each file its links took from outside the build (the proof runs them again with
+the linker's --trace): libc.a, the start files, any installed archive. The event linked (ports/pkgtools/hooks/linked/libs) tells which
+of them are not as they were, and dtr asks it of a package of the closure that is current by its input, in every place that
+asks whether a package is current: dtr make before it installs the archive it has, dtr upgrade before it takes the archive it
+has, and the list of what is stale. Such a package is made again by the stale hook (relink, with OLD_INPUT and INPUT the same,
+the new archive written over the old one and the .libs file written again) or, with no kit, built. A package with no .libs
+file (built before the file, or with no kit) is taken as it is: nothing says what it took.
+
+When only libraries a package links changed, the stale hook 'relink' (ports/pkgtools/hooks/stale) runs the links again over the files
+of the last archive and has 'dtr pack' write the archive with the new record. It declines, and the package is built, when
+anything else changed (a build tool, the recipe, the files, libdmake, the base), when a header read is not as it was, or when
+the kit is missing. The bytes are those of a full build because the objects and the compiler are the same. DTR_HOOKS=0
+turns it off.
+
+What relinking cannot see: a configure test or a program run during the build whose answer depends on a library that
+changed while its headers did not (a size probed by running a program, a function looked for by linking), and a generated
+source made by such a program. The relinked package keeps the old answer. scripts/check-repro.sh runs with DTR_HOOKS=0,
+and a package built twice with it that differs from the relinked one finds them.
+
+The bootstrap LLVM recipe does not depend on ccwrap, which would then come
+before the compiler building it: install ccwrap once it is built.
+
+ccwrap hands a program that links musl to the wrapper that the libc installs
+(bin/pmusl-cc, named by lib/ccwrap/libc). A root with no libc yet builds the
+libc itself with CCWRAP_NOLIBC=1, which the recipe of pmusl says; the wrapper
+alone can be used on any host, for instance after a build of pmusl to a prefix:
+
+    PREFIX/bin/pmusl-cc --cc=clang -static hello.c
+
+The other route is a permanent disk install through sysinst, which needs root
+because it writes to a disk:
+
+    sysinst --system systems/cli/system --ports "$PWD/ports"
+
+Whatever the system, sysinst installs the toolchain with it.
+
+The installer reads its questions and defaults from
+'/lib/sysinst/questions' (installed with the sysinst package), saves every
+answer under '/etc/sysinst.answers', and records the stage it reached. A
+failed stage keeps those answers: '-y' reports the stage to resume with,
+and an interactive run offers retry, skip, or abort. '--from <stage>' reruns
+from a stage, '--only <stage>' runs exactly one, and '-v' traces the shell
+commands. File conflicts during package install default to asking on a
+terminal; '--conflict replace' or 'SPC_CONFLICT=replace' runs unattended.
+
+That rootfs holds LLVM directly and is over 2G decompressed, so it is not a
+live-media candidate.
+
+=== KNOWN LIMITATIONS
+=====================
+
+A live image is RAM-resident. The compressed module and the decompressed rootfs
+must both fit in memory for the whole session. Increasing 'llvm' or the store
+size increases the memory requirement.
+
+The default scratch directory for mkiso and mkimg is under '/var/pkg', which
+an unprivileged build cannot write. Pass '--scratch'.
+
+The host tools link statically. A host whose libc has no static support cannot
+run 'make all' until that is installed.
+
+=== KEYBOARD LAYOUTS
+====================
+
+Every layout and variant of xkeyboard-config's default ruleset, the set
+Alpine ships (600 of them), is kept in aruu's 'share/kmap' as kmap files:
+plain text, a key named by its XKB position, its levels as the characters
+they type, keysym names for the rest (aruu's 'shared/kmap.h' has the format).
+Beside them are 'pc.kmap', the whole pc keyboard under them with the keysyms
+that drive each modifier; 'options/<group>/<name>.kmap', the XKB options that
+only change keys; 'compose.kmap', what dead keys make; and 'xkb/', the key
+codes, key types and compatibility every keymap shares.
+
+All of it is written by aruu's 'scripts/kmap/kmap-vendor.c' from what
+libxkbcommon reads of the data installed. No build runs it; it is kept to
+regenerate the layouts, and to check them:
+
+    cc -o kmap-vendor scripts/kmap/kmap-vendor.c -lxkbcommon -lxkbregistry
+    rm -r share/kmap && ./kmap-vendor share/kmap
+    ./kmap-vendor -c share/kmap path/to/kmap
+
+'-c' compares what every key types, under each state of the eight modifiers,
+between 'kmap -x' and libxkbcommon, for every layout and option. All 600
+layouts match. Options that add key types or compatibility entries are not
+converted, and 'lv3:caps_switch_capslock_with_ctrl' loses level 3 on right
+alt; '-c' lists them all. After regenerating, WLDE takes the files with
+'scripts/vendor-aruu'.
+
+aruu's 'kmap' uses them twice. 'kmap es' (or 'kmap es deadtilde') loads a layout
+into the console (Linux, wscons or FreeBSD's, a backend each), dead keys
+included, and rc.boot runs it on what '/etc/kmap' names. 'kmap -x' writes a
+whole XKB keymap, with no includes, several layouts as groups with options
+('kmap -x -o grp:alt_shift_toggle us,ru'), so nothing needs xkeyboard-config
+and MICE does not ship it. WLDE's wm hands it to swc: at start through the file
+SWC_KEYMAP_FILE names, then for a layout set in Settings, or with none the
+system's '/etc/kmap'. 599 of the 600 layouts and all 176 options compile to
+exactly what xkeyboard-config's own do; Neo's level 5 lock is the one not
+reproduced, and options that change key types or level 5 locks are left out.
+Both installers ask for the layout first, as Alpine's setup-keymap does, and
+put it in '/etc/kmap'.
+
+=== UPDATES, REMOTES AND USE FLAGS
+==================================
+
+dtr builds from the ports tree, spc installs archives and never builds. They
+share their commands: the same names, letters, options and help, written once in
+'ports/pkgtools/libpkg/clicmds.h', and the same answers, from libpkg's query, view and plan
+code. 'help <command>' lists what a command takes. What works on what is installed (remove,
+autoremove, files, owner, verify, alternatives, unrequire, list --installed or --orphans,
+deps --reverse) is spc's, and dtr hands it over.
+
+    dtr sync          bring /src to its origin's tip, then the overlays and index
+    dtr list --outdated
+                      the installed packages whose port is of another version or release
+    dtr upgrade       plan every outdated package together (a library before what links it,
+                      what a new release needs before it), show the plan as a tree, ask,
+                      then build each, or install the archive its current recipe already
+                      made unless --no-cache. A failure does not stop the rest, and what
+                      needs a failed one waits
+                      Named packages take along what is outdated and links or builds with
+                      them, and the outdated base when one outside it is named
+    spc upgrade       the same from archives: every installed package there is a newer
+                      archive of
+    search, info, list, deps
+                      the same views in both: dtr's over the ports tree, spc's over the
+                      archives
+
+A list on a terminal is a table, [I] on the installed. Piped, it is a line a package,
+name+version-release, then a tab and its note.
+
+One-letter commands chain: 'dtr mc curl' makes curl, then cleans up. Two switches go alone or
+in front of a command: 'y' answers yes, 'r' lets remotes be used. Without 'r' everything is
+looked for here only (the cache, the store, '--store', a MICESTORE partition); 'spc i curl'
+that finds curl nowhere here but in a remote says which, and to pass 'r'. 'spc ri curl'
+fetches it, 'spc rs' and 'dtr rs' fetch the remotes' manifests, 'dtr r make curl' takes a
+remote's archive of exactly that recipe before building.
+
+A remote is a repository, a directory for each target (TARGETS.txt, "What an archive is for") each with a 'MANIFEST', served
+over any URL curl reads, listed in '/etc/spc/remotes' as "name url key" lines; sync fetches the three directories a root
+takes (spc target). scripts/repo.sh REPO STORE... lays one out from the archives of stores, and a release lays one
+out anew in result/repo from the store it checked, hosted nowhere yet. 'spc index <dir>'
+writes the manifest of one: a plain text stanza per archive (name, version, release,
+target, use, archive, archive-hash, size, description, deps, provides) of the newest archive of each name, target
+and use, so it stays small, and optional 'meta' and 'icon' URLs for the package's whole
+description (an appma file, as WLDE reads apps) and its pictures. A URL is a
+complete one or relative to the manifest's own, '/x' from the server's root.
+An icon is QX or SVG, as xELF carries them, or else QOI or PNG.
+The manifest of a store dtr writes into only grows (a stanza is appended for each archive made, and for each archive found
+that it lacks); a reader of a writable directory first rewrites it without the stanzas it cannot use, those of the old form,
+of an archive that has left the directory, and all but the last of an archive, so that a store kept for months is read as
+fast as a new one (one that was 932 MB held 215 archives, and each spc command read it twice).
+'spc index' writes them for 'meta/<name>.appma' and 'icons/<name>.qx' (then
+.svg, .qoi, .png) it finds beside the archives. 'spc index --key x.sec <dir>' signs the manifest into 'MANIFEST.sig', in
+OpenBSD signify's files ('signify -G -n -p x.pub -s x.sec' makes the pair,
+aruu has signify). A remote whose line names the public key (a path, or a name
+under '/etc/spc/keys') is believed only when its manifest verifies, and sync
+keeps the one from before when it does not. One with no key is used with a
+warning. The signature covers every archive through the payload digests the
+manifest lists: a fetched archive is checked against its digest, and spc
+checks every file's hash as it installs. dtr adds each archive it makes to the cache's manifest, and spc
+fills in what a writable directory's manifest lacks, so 'spc' knows what an
+archive needs without opening it.
+
+An archive's name carries the digest of the recipe it was built from:
+ndmake.sh, deps, appma, use/, files/ and the local SOURCE entries (patches).
+Changing any of them makes `dtr make` build again, even at the same RELEASE: a
+build takes an archive by name, version and release alone only when it has no
+digest in its name (mkiso stages them so) or the tree cannot make the digest.
+Installing what is already built (`dtr install`, `upgrade`, an image's or
+sysinst's offline bootstrap) takes the archive of the recipe's release, as
+check-store.sh matches it. `dtr info <pkg>` names the archive the recipe makes
+and says whether it is there.
+
+USE flags exist and work: a port may have a `use/<flag>/` directory with `appma`
+(a `comment` and `default on|off`) and
+`vars` (what it changes in the recipe), and `dtr --use a,-b` turns them on
+and off, `dtr info <pkg>` lists them. What a flag adds to the dependencies is a
+`.use` line in the port's appma. A 'without' line in that appma says what a package goes without when the flag is off, and spc says it on install
+(docs/PORTABILITY.txt, "What the user is told"). A flag is part of the package's identity, so
+the same port built two ways makes two archives, and a build with flags asked for
+never takes an archive found by name alone. Few ports have flags yet: scdoc's
+`real`, `gl` on mesa and glfw, `intel` on mesa and ndraw, and `armalloc` on pmusl.
+
+The GPU of an Intel machine is the `intel` flag of mesa and of ndraw: mesa builds its vulkan driver too, linked into
+one object so it shows a program only vk* names, as `lib/suck/libvulkan_intel.a` with `vulkan-intel.pc`, and ndraw
+links it in (`dtr --use intel make mesa ndraw`). It is beside lavapipe and not in one archive with it, since both
+define vk*. The driver reads the build id of the program it is in, which its .pc asks the linker for. mesa needs
+spirv-headers, spirv-tools, spirv-llvm-translator and libclc to build it: it compiles the kernels the driver runs on
+the GPU. A program with it draws on the GPU where `/dev/dri` and `/sys` are there, and by the CPU where not.
+
+OpenGL is mesa's `gl` flag: EGL, GLES 2 and 3 and desktop GL (through
+eglGetProcAddress, there being no GLX) on llvmpipe, beside lavapipe. mesa builds
+its loaders only as shared libraries, which cannot take static libc++, so the
+recipe builds their objects and flattens each into one static archive
+('ports/graphic/mesa/files/flatten.py' reads the link edges of build.ninja):
+`libEGL.a`, with `libGLESv2.a` a linker script naming it, and pkg-config files
+egl, glesv2 and gl that name llvm and libc++ themselves. glfw's `gl` flag links
+that EGL in instead of loading it; raylib builds on both (`dtr --use gl make mesa
+glfw`, then raylib). Its shader grammars build with reflex and byacc: reflex
+writes reentrant scanners (`%option reentrant`, `bison-bridge`,
+`bison-locations`, `extra-type`) and byacc takes `%define parse.error verbose`,
+both by patches in their ports. byacc is built on its btyacc skeleton, the one
+with a location stack.
+
+A package can stand in for another wholly: a `!name` line in its deps (freeway's
+`!wayland`). Installing it takes over the other's files and removes it, what
+required the other requires it, a dependency on the replaced name is met by it,
+and installing the replaced package while it is there is refused.
+
+Why nothing is built with link time optimization: it was measured on 2026-12-21 (clang 21, ThinLTO, zstd, 79 tools of
+ARUU and wlde-wm, on the program alone, with its libraries, and with pmusl too) and no run time moved beyond the noise
+of 5%, while the CPU of a build grew by 11 to 56%, much of it in the link, and the size by up to 3%. A program that is one large
+hot loop across files may differ: measure it alone before asking for it in its recipe. It works, and the bytes repeat.
+A library for both kinds of link has -ffat-lto-objects, which doubles the archive, and lld ignores its bitcode unless
+the link says -Wl,--fat-lto-objects.

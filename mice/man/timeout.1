@@ -1,0 +1,33 @@
+.Dd December 23, 2026
+.Dt TIMEOUT 1
+.Os aruu
+.Sh NAME
+.Nm timeout
+.Nd run a utility with a time limit
+.Sh SYNOPSIS
+.Nm timeout
+.Op Fl f
+.Op Fl k Ar time
+.Op Fl p
+.Op Fl s Ar signal
+.Ar duration
+.Ar utility
+.Op Ar argument ...
+.Sh DESCRIPTION
+.Pp
+.No run utility and signal it when duration passes
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No signal only the utility, which stays in the foreground
+.It Fl p
+.Pp
+.No exit as the utility did, even when it ran out of time
+.It Fl k Ar time
+.Pp
+.No send KILL when the utility still runs this long after the signal
+.It Fl s Ar signal
+.Pp
+.No the signal to send instead of TERM
+.El

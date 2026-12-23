@@ -1,0 +1,61 @@
+|-------------------------------|
+| MICE LAYOUT                   |
+|-------------------------------|
+| Where things live on a        |
+| running system.               |
+|-------------------------------|
+=~=~=~=~=~=~=~=~=~=~=~=~=~=~=~=~=
+
+Where files live on a MICE system and what a package may not put where, for anyone packaging software or checking an
+image.
+
+MICE does not follow the FHS. It has one prefix, the empty one, so what other
+systems split between '/', '/usr' and '/usr/local' is in one place here. There
+is no '/usr' and no '/sbin', and nothing may create them. Administrative binaries sit in 'bin/' with everything else.
+
+The root skeleton is package content, not a list in spc: it comes from 'ports/base/filesystem' and installs like any
+other package. Runtime paths are macros of a component's 'paths.h' (shared/mice_paths.h is the pattern; MICE's is named apart from aruu's paths.h, as both are on one include path), and generated state
+lives under 'var/<bucket>/<component>/'.
+
+=== TOP LEVEL
+==============
+
+- 'bin/' every program. 'bin/<folder>/<binary>' is fine for a program that
+  comes with files of its own; it is run as '<folder>/<binary>' and its folder
+  is never added to PATH.
+- 'boot/' the kernel and what the bootloader reads; the ESP is 'boot/efi'.
+- 'dev/' 'proc/' 'sys/' 'run/' what the kernel and init mount.
+  'run/mnt/' is for what a person mounts by hand, and 'run/mnt/media' is where a live
+  image mounts its store. It is made at boot, so a package never ships it.
+- 'etc/' settings ('etc/cmdline' the kernel's command line, from linux.cmdline). 'etc/ssv/<stage>/<service>' are the services, 'etc/skel' is
+  what a new account's home starts as.
+- 'lib/' 'share/' libraries, headers, and the rest a program reads. The
+  headers of every package are in 'lib/include' (libdmake names it INCLUDEDIR,
+  and the wrapper of the libc tells the compiler). A program's own files go in 'lib/<name>/'
+  (aruu's compiler headers are 'lib/aruu/include'). What
+  one kernel alone has is under 'lib/include/kernel-specific/<name>/'
+  ('linux-interfaces' and 'fbsd-interfaces' from the libc, 'linux-headers' and 'freebsd-headers' from the
+  headers package of each kernel), and the wrapper of the libc (lib/pmusl-cc/conf is its settings) adds it for a program that is built with it: the headers of the kernel the
+  program is built for always, those of the other kernel when the program names them. Manuals are in
+  'share/man', pkg-config files in 'lib/pkgconfig'. There is no top level
+  'include/'.
+- 'libexec/' on the FreeBSD kernel alone: 'ld-elf.so.1', the loader the compiler
+  from the release (llvm, in kernel/fbsd/ports) is linked to. MICE's own programs are static.
+- 'src/' the tree this system was made from (ports, cmd, scripts). Every
+  system has it, installed or live, so it can build the next one.
+- 'tmp/' 'var/tmp/' everyone's, with the sticky bit.
+- 'users/' the homes of every account, root's too: 'users/root', 'users/<name>'.
+  There is no '/home' and no '/root'.
+- 'var/' state: 'var/pkg' ('var/pkg/spc/installed.db' is what is installed, 'var/pkg/spc/target' the root's target triple, one line, written by spc at the first install into it, so the filesystem recipe does not make it and check-layout.sh does not look for it; dtr keeps 'var/pkg/dtr/cache', 'build' and
+  'store'), 'var/log', 'var/cache', 'var/empty'.
+
+=== WHAT A PACKAGE MAY NOT DO
+==============================
+
+- install under 'usr/', 'sbin/', 'home/', 'root/', 'man/' or 'mnt/'
+- leave a file in the top level ('expat_config.h' did)
+- put a manual anywhere but 'share/man'
+- put a header in 'include/' (it is 'lib/include')
+
+'scripts/check-layout.sh <rootfs>' lists what breaks this. The image builds
+run it.

@@ -1,0 +1,22 @@
+.Dd December 23, 2026
+.Dt SWITCH_ROOT 1
+.Os aruu
+.Sh NAME
+.Nm switch_root
+.Nd switch to another root filesystem
+.Sh SYNOPSIS
+.Nm switch_root
+.Op Fl c Ar str
+.Ar newroot
+.Op Ar init
+.Ar (PID
+.Ar 1)
+.Sh DESCRIPTION
+.Pp
+.No switch to another filesystem as the root of the mount tree
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl c Ar str
+.Pp
+.No print count or perform stdout action
+.El

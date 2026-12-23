@@ -1,0 +1,14 @@
+.Dd December 23, 2026
+.Dt MKISO 1
+.Os aruu
+.Sh NAME
+.Nm mkiso
+.Nd assemble a bootable ISO from an spc bootstrap rootfs
+.Sh SYNOPSIS
+.Nm mkiso
+.Fl \-rootfs Ar dir
+.Fl \-out Ar file.iso
+.Op Ar options
+.Sh DESCRIPTION
+.Pp
+.No packages a kernel, limine, and a whole rootfs directory, all three already installed into it by an ordinary spc bootstrap, into one bootable ISO: single\-stage and RAM\-resident, the whole rootfs compressed into an initramfs the kernel runs init from directly. no disk partitioning is involved

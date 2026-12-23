@@ -1,0 +1,51 @@
+.Dd December 23, 2026
+.Dt WGET 1
+.Os aruu
+.Sh NAME
+.Nm wget
+.Nd retrieve files from the web
+.Sh SYNOPSIS
+.Nm wget
+.Op Fl \-
+.Op Fl O Ar str
+.Op Fl P Ar str
+.Op Fl S
+.Op Fl T Ar num
+.Op Fl U Ar str
+.Op Fl c
+.Op Fl q
+.Op Fl t Ar num
+.Ar url
+.Sh DESCRIPTION
+.Pp
+.No download files over http or https
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl O Ar str
+.Pp
+.No specify output file path
+.It Fl P Ar str
+.Pp
+.No specify output directory prefix
+.It Fl T Ar num
+.Pp
+.No set network read and connect timeout
+.It Fl t Ar num
+.Pp
+.No set number of connection retries, 0 retries forever
+.It Fl U Ar str
+.Pp
+.No set User\-Agent header
+.It Fl c
+.Pp
+.No continue retrieval of aborted transfer
+.It Fl q
+.Pp
+.No quiet mode to suppress stderr output
+.It Fl S
+.Pp
+.No print server response headers to stderr
+.It Fl \-
+.Pp
+.No specify \- option
+.El

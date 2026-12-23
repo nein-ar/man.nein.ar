@@ -1,0 +1,24 @@
+.Dd December 23, 2026
+.Dt FALLOCATE 1
+.Os aruu
+.Sh NAME
+.Nm fallocate
+.Nd preallocate file space
+.Sh SYNOPSIS
+.Nm fallocate
+.Op Fl l Ar num
+.Op Fl o Ar num
+.Fl l Ar num
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No preallocate or deallocate space to a file
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl l Ar num
+.Pp
+.No list in long format
+.It Fl o Ar num
+.Pp
+.No specify output file
+.El

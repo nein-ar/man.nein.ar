@@ -1,0 +1,41 @@
+.Dd December 23, 2026
+.Dt CHOWN 1
+.Os aruu
+.Sh NAME
+.Nm chown
+.Nd change ownership
+.Sh SYNOPSIS
+.Nm chown
+.Op Fl H
+.Op Fl L
+.Op Fl P
+.Op Fl R
+.Op Fl h
+.Op Fl r
+.Ar owner
+.Op Ar : Op Ar group
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No change the user and group ownership of files and directories
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl h
+.Pp
+.No affect symbolic links instead of referenced files
+.It Fl r
+.Pp
+.No operate recursively
+.It Fl R
+.Pp
+.No change files and directories recursively
+.It Fl H
+.Pp
+.No specify option flag
+.It Fl L
+.Pp
+.No specify option flag
+.It Fl P
+.Pp
+.No specify option flag
+.El

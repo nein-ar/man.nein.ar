@@ -1,0 +1,68 @@
+.Dd December 23, 2026
+.Dt MAKE 1
+.Os aruu
+.Sh NAME
+.Nm make
+.Nd maintain program dependencies
+.Sh SYNOPSIS
+.Nm make
+.Op Fl S
+.Op Fl d
+.Op Fl e
+.Op Fl f Ar file
+.Op Fl i
+.Op Fl j Ar jobs
+.Op Fl k
+.Op Fl n
+.Op Fl p
+.Op Fl q
+.Op Fl r
+.Op Fl s
+.Op Fl t
+.Op Ar name=value ...
+.Op Ar target ...
+.Sh DESCRIPTION
+.Pp
+.No update files based on dependency rules in a makefile if no \-f is given, make tries makefile then Makefile if no target is given the first non\-dot target in the makefile is built
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl j Ar jobs
+.Pp
+.No number of parallel jobs (accepted, runs serially)
+.It Fl f Ar file
+.Pp
+.No read rules from file instead of makefile or makefile
+.It Fl e
+.Pp
+.No environment variables override makefile assignments
+.It Fl i
+.Pp
+.No ignore errors from executed commands
+.It Fl k
+.Pp
+.No continue building other targets after an error
+.It Fl n
+.Pp
+.No print commands without executing them
+.It Fl p
+.Pp
+.No print the rule and macro database then exit
+.It Fl q
+.Pp
+.No question mode, return zero if up to date, one otherwise
+.It Fl r
+.Pp
+.No clear the built\-in suffix rules and variables
+.It Fl S
+.Pp
+.No cancel a previous \-k, stop on first error
+.It Fl s
+.Pp
+.No silent, do not echo commands before running them
+.It Fl t
+.Pp
+.No touch targets instead of rebuilding them
+.It Fl d
+.Pp
+.No enable debug output
+.El

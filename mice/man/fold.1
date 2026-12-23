@@ -1,0 +1,27 @@
+.Dd December 23, 2026
+.Dt FOLD 1
+.Os aruu
+.Sh NAME
+.Nm fold
+.Nd wrap lines to fit width
+.Sh SYNOPSIS
+.Nm fold
+.Op Fl b
+.Op Fl s
+.Op Fl w Ar num
+.Ar FILE ...
+.Sh DESCRIPTION
+.Pp
+.No wrap input lines to fit a specified width
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl b
+.Pp
+.No specify block size or base directory
+.It Fl s
+.Pp
+.No silent mode or print summary
+.It Fl w Ar num
+.Pp
+.No wait for completion
+.El

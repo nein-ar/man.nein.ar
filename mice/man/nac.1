@@ -1,0 +1,63 @@
+.Dd December 23, 2026
+.Dt NAC 1
+.Os aruu
+.Sh NAME
+.Nm nac
+.Nd run a command inside a fresh mount and user namespace
+.Sh SYNOPSIS
+.Nm nac
+.Fl \-root Ar dir
+.Op Ar options
+.Fl \- Ar cmd
+.Op Ar arg ...
+.Sh DESCRIPTION
+.Pp
+.No builds and runs isolated: a new user namespace maps the calling user to root inside the sandbox with no setuid helper and no fakeroot, and a new mount namespace gives root's directory tree a private view built from \-\-bind/\-\-ro\-bind/\-\-overlay/\-\-proc/\-\-dev/\-\-tmpfs entries, applied in the order given, torn down automatically when cmd exits. a mount point nac had to make in root is removed again then, so root is left as it was found (a folder cmd put files in through it stays). root itself is created if it does not already exist, so it can be a whole prebuilt system to pivot into, or an empty scratch directory assembled entirely out of \-\-bind/\-\-ro\-bind/\-\-overlay entries pointing at pieces of some other system: entering a full rootfs, sandboxing one program, and running a foreign distro's binary against its libc are the same primitive, differing only in what root and the entry list point at. \-\-overlay is a union mount, the same shape as a Plan 9 bind: reads at dst fall through to lower unchanged, writes land on a private layer that vanishes with the sandbox, lower itself is never touched
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl \-root Ar dir
+.Pp
+.No root directory to pivot into, created if it does not already exist
+.It Fl \-bind Ar src
+.Pp
+.No bind\-mount src into root, append a colon and a second path to mount it somewhere other than src itself, read\-write
+.It Fl \-ro\-bind Ar src
+.Pp
+.No same as \-\-bind, remounted read\-only inside the sandbox afterward
+.It Fl \-overlay Ar lower
+.Pp
+.No union lower onto dst (lower itself if no colon and second path given). reads fall through to lower, writes go to a private tmpfs upper layer discarded when the sandbox exits, lower is never modified
+.It Fl \-proc Ar dst
+.Pp
+.No bind the host /proc at dst inside the sandbox
+.It Fl \-dev Ar dst
+.Pp
+.No build a minimal bwrap\-style /dev at dst from bind\-mounted host device nodes
+.It Fl \-tmpfs Ar dst
+.Pp
+.No mount a fresh, empty tmpfs at dst
+.It Fl \-chdir Ar dir
+.Pp
+.No change to dir inside the sandbox before running cmd
+.It Fl \-setenv Ar name
+.Pp
+.No set an environment variable for cmd, given as two arguments, name then value
+.It Fl \-unsetenv Ar name
+.Pp
+.No remove an environment variable before running cmd
+.It Fl \-die\-with\-parent
+.Pp
+.No send cmd SIGKILL if the nac parent dies
+.It Fl \-unshare\-net
+.Pp
+.No give cmd its own network stack, loopback up, nothing else configured on it
+.It Fl \-unshare\-pid
+.Pp
+.No give cmd its own process id namespace: cmd cannot see or signal anything outside the sandbox, and a tiny reaper runs as pid 1 of the namespace so orphaned grandchildren of cmd get reaped instead of piling up as zombies. \-\-proc mounts a real, isolated procfs instead of binding the hosts when this is given
+.It Fl \-unshare\-uts
+.Pp
+.No give cmd its own hostname/domainname, starting as a copy of the hosts
+.It Fl \-unshare\-ipc
+.Pp
+.No give cmd its own System V/POSIX IPC namespace (message queues, semaphores, shared memory segments)
+.El

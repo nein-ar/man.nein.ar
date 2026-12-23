@@ -1,0 +1,32 @@
+.Dd December 23, 2026
+.Dt FSCK.FAT 1
+.Os aruu
+.Sh NAME
+.Nm fsck.fat
+.Nd check and repair FAT12, FAT16, and FAT32 filesystems
+.Sh SYNOPSIS
+.Nm fsck.fat
+.Op Fl M
+.Op Fl f
+.Op Fl n
+.Op Fl p
+.Op Fl y
+.Ar filesystem ...
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No check even a clean filesystem in preen mode
+.It Fl M
+.Pp
+.No read the FAT without mapping it into memory
+.It Fl n
+.Pp
+.No check read\-only and answer no to all repair questions
+.It Fl p
+.Pp
+.No automatically fix problems that can be repaired safely
+.It Fl y
+.Pp
+.No answer yes to all repair questions
+.El

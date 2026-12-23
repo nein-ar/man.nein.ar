@@ -1,0 +1,14 @@
+.Dd December 23, 2026
+.Dt MKFS.EXT4 1
+.Os aruu
+.Sh NAME
+.Nm mkfs.ext4
+.Nd create a MICE journaled filesystem for the Linux ext4 driver
+.Sh SYNOPSIS
+.Nm mkfs.ext4
+.Op Fl L Ar label
+.Op Fl U Ar uuid
+.Ar device | Ar image
+.Sh DESCRIPTION
+.Pp
+.No Formats an existing image or Linux block device, 8 MiB to below 16 TiB with 4 KiB blocks. The ext_attr feature is set: the kernel keeps attributes without it, but e2fsck and debugfs refuse a file system that has them and does not say so.

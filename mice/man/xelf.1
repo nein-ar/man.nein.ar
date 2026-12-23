@@ -1,0 +1,20 @@
+.Dd December 23, 2026
+.Dt XELF 1
+.Os aruu
+.Sh NAME
+.Nm xelf
+.Nd records inside an executable
+.Sh SYNOPSIS
+.Nm xelf
+.Ar add
+.Ar bin
+.Ar manifest
+.Op Ar icon ...
+|
+.Ar dump
+.Ar bin | Ar rm
+.Ar bin | Ar check
+.Ar bin
+.Sh DESCRIPTION
+.Pp
+.No keeps records in ELF notes owned by xELF: a manifest and icons (qx or svg). add replaces what the program carries, dump prints it, rm takes it out and check says whether the program is laid out as a loader needs it

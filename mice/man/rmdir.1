@@ -1,0 +1,19 @@
+.Dd December 23, 2026
+.Dt RMDIR 1
+.Os aruu
+.Sh NAME
+.Nm rmdir
+.Nd remove empty directories
+.Sh SYNOPSIS
+.Nm rmdir
+.Op Fl p
+.Ar dir ...
+.Sh DESCRIPTION
+.Pp
+.No remove empty directories from the filesystem
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl p
+.Pp
+.No remove parent directories if they are also empty
+.El

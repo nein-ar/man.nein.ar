@@ -1,0 +1,5 @@
+{{ with .folds }}<div class="folds">{{ range . }}
+<details class="fold"><summary>{{ .Title }}<small>{{ .Count }}</small></summary><div class="fold-body">
+	{{- partial "folds.html" (dict "folds" .Folds "items" .Items) }}</div></details>
+{{- end }}</div>
+{{ end }}{{ if .items }}<ul class="names">{{ range .items }}<li><a href="{{ .URL }}">{{ .Name }}</a></li>{{ end }}</ul>{{ end }}

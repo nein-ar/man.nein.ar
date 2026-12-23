@@ -1,0 +1,68 @@
+.Dd December 23, 2026
+.Dt SIGNIFY 1
+.Os aruu
+.Sh NAME
+.Nm signify
+.Nd make keys, sign and verify files
+.Sh SYNOPSIS
+.Nm signify
+.Op Fl G
+.Op Fl S
+.Op Fl V
+.Op Fl c Ar str
+.Op Fl m Ar str
+.Op Fl n
+.Op Fl p Ar str
+.Op Fl q
+.Op Fl s Ar str
+.Op Fl x Ar str
+.Fl G
+.Op Fl n
+.Op Fl c Ar comment
+.Fl p Ar pubkey
+.Fl s Ar seckey | Fl S
+.Fl s Ar seckey
+.Fl m Ar message
+.Op Fl x Ar sigfile
+|
+.Fl V
+.Op Fl q
+.Fl p Ar pubkey
+.Fl m Ar message
+.Op Fl x Ar sigfile
+.Sh DESCRIPTION
+.Pp
+.No signify signs a file with an ed25519 key and checks such a signature, in the files openbsd's signify reads and writes. a secret key is kept without a passphrase. the signature of message is message.sig unless another file is named
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl G
+.Pp
+.No make a key pair
+.It Fl S
+.Pp
+.No sign message
+.It Fl V
+.Pp
+.No verify message
+.It Fl c Ar str
+.Pp
+.No \-c comment: the comment of a new key pair
+.It Fl m Ar str
+.Pp
+.No \-m message: the file signed or checked
+.It Fl n
+.Pp
+.No a key without a passphrase, which is the only kind made here
+.It Fl p Ar str
+.Pp
+.No \-p pubkey: the public key
+.It Fl q
+.Pp
+.No say nothing when the signature matches
+.It Fl s Ar str
+.Pp
+.No \-s seckey: the secret key
+.It Fl x Ar str
+.Pp
+.No \-x sigfile: the signature, message.sig when not given
+.El

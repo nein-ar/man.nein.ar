@@ -1,0 +1,838 @@
+=== THE LIBC
+============
+
+The aims, rules and design of pmusl (portable musl), MICE's fork of musl: its kernel layer, its FreeBSD backend and its allocator, for whoever
+changes the fork. Open work is in docs/TODO.txt. The portability rules the fork follows are docs/PORTABILITY.txt.
+
+THE AIMS
+--------
+
+musl on every kernel, because it is correct, and correctness is not traded for anything. The fork
+is MICE's, at nein-ar: DRY, orthogonal, portable, fast, in that order after correct. FreeBSD's libc is not on the disk
+(ports/old/freebsd-libc).
+
+- Base: upstream musl, current, with upstream as a remote. Changes are commits on it, one subject each, so a new upstream
+  is a rebase. The fork is worked on in ../mice-build-scratch/musl-work.
+- Nothing comes in without the gate below.
+- No C++: the libc and what it takes are C and assembly. mlibc (MIT, C++) is read for its per-kernel layer (sysdeps/), not
+  copied.
+- The allocator is MICE's own (below). armalloc is the default; mallocng remains available with -pmusl:armalloc.
+- The build is ninqu (the fork's ninqu.rules, scripts/genconfig.sh and scripts/config.sh). There is no Makefile and no autoconf style
+  configure.
+
+THE RULE
+--------
+
+the fork is never slower and never less accurate than musl, on any hardware. A routine replaces
+musl's only where it is measured to be no slower, and where the processor lacks what makes it fast, musl's own runs. Any
+cost left is written here with its number.
+
+THE GATE
+--------
+
+A change is in when all of these hold, on every architecture and kernel built:
+- libc-test (musl's conformance tests, ../mice-build-scratch/libc-test) has no failure the unchanged base has not. The
+  base (musl 7813e911, libc-test 63e36e9) fails 15 on x86_64, the same on every run: api (_PC_TIMESTAMP_RESOLUTION, a C23
+  offsetof), functional strptime and wordexp, math fmal and powf, musl pleval, regression regex-backref-oob and
+  regexec-backref.
+- For libm, CORE-MATH's checks of the functions taken.
+- For string routines, cmd/dev/stringcheck: strings that end at the last byte of a page with an unreadable one behind,
+  long ones from every offset, every length with every place two strings differ, a length of the whole address space.
+- A speed claim comes with its measurement, before and after.
+
+scripts/libc-gate.sh TREE NAME runs libc-test against the pmusl tree TREE in the stage root, and -c BASE NEW says what NEW fails
+that BASE does not. It also runs cmd/dev/heapcheck, and the tree's own
+declaration check.
+
+scripts/libc-gate-fat.sh DIR is the same for the fat libc (scripts/mice/libc.sh DIR): libc-test as static programs, run on the host and in the
+FreeBSD machine as an ordinary user, each kernel's failures compared with the fork's tests/libc-test.linux and tests/libc-test.fbsd. Expected: the
+tests that need a shared libc (dlopen, tls_*dso, tls_get_new-dtv), syscall-sign-extend (the fat libc gives a program no SYS_ numbers), wordexp (the
+base fails it too), and on FreeBSD socket, stat and ipc_shm (the kernel's own, above). 144 programs are run.
+The same for a fat libc built for arm64 (libc.sh DIR arm64): FreeBSD arm64 in its own machine (fbsd-vm.sh with FBSD_MACHINE=arm64), and Linux arm64 on a
+real kernel in qemu-system-aarch64 (ARM64_KERNEL, ARM64_ROOTFS in the head of the script), where qemu-user is not enough: its clone that shares the memory
+behaves as a fork. The expected lists are the same on both machines; socket of FreeBSD is timing and passes some runs.
+
+What works on the libc's source alone is in the fork's scripts/, scripts/lists/ and tests/; the table of every file, what
+it is for and what runs it is scripts/README of the fork. What needs a MICE stage root or port is here. The fork's
+tests/same.sh OUT KERNEL lists, for each of the machines of scripts/tags.sh (tag_known_arch, 18), the members the build names and the hash of every installed
+header, as text: run it before and after a move and diff -r the two OUT, which differ only in the names the step moved.
+
+WHAT CAME FROM SHRUSL
+---------------------
+
+shrusl (codeberg.org/shrub900/shrusl) is musl 1.2.5 with rpmalloc, CORE-MATH, string routines chosen by the CPU, a
+hellfile and alpine's performance patches. Its CVE-2025-26519 fix, the empty iovec skip and the vdso GNU hash are
+upstream already. rpmalloc and mimalloc are not taken: armalloc is the allocator. Taken are the CORE-MATH functions and
+the idea of faster strings, both rewritten to the rule above.
+
+STRINGS AND MATH
+----------------
+
+Math (MIT, correctly rounded, headers in src/math/cm/): atanh, expm1, tanh, acosh, asinh, log1p, their float forms, and
+tgamma, 1.1 to 3.9 times faster than musl's. The names are chosen by the file that includes the header, the x86
+intrinsics are out, a result that is not a number is made by an operation so that invalid is raised, and roundeven is new.
+log2 and log2f stay musl's: its table version is faster (5.2 ns against 6.1 for log2, 3.2 against 3.5 for log2f). aarch64 has the fused multiply add, so src/math/aarch64/NAME.c
+includes the header. x86_64 asks the processor once (arch/x86_64/cpu_arch.h) and calls the body compiled for the
+instruction (NAME_cm.c) or musl's own function (NAME_musl.c), because a software fma is many times slower. Every other
+architecture keeps musl's.
+
+x86_64 strings are written once in C with the compiler's vector types (src/string/x86_64/): strlen, strchrnul, memchr,
+memcmp, strcmp, strncmp, memrchr, memcpy, memmove, memset, stpcpy. Each has an sse2 body and an avx2 body from one
+NAME_body.h. cpu_arch.h asks cpuid once (leaf 7 and xgetbv) and keeps the choice in a pointer that starts at a resolver:
+a call is one indirect jump, with no ifunc, which a static libc does not have. The short cases are answered in the front
+name before the jump, since a compare and a branch on each call cost more than they gain on one byte. A build with
+-march=haswell or later has no probe: the front names call the avx2 bodies directly. FreeBSD's and Bionic's assembly was
+not taken as it stands: it picks a routine by ifunc and an environment variable, which a static libc has not, behind headers
+that pretend to be BSD's, and it came with no measure of what it buys. Built and timed beside these it lost below four
+bytes, so what was taken from it is the overlap of a head and a tail.
+Copies above 16384 bytes use rep movsb. Measured against musl (above 1 is faster): strlen 1.5 at one byte and 2.0 to 4.8
+from 16 bytes; memcmp 1.8 at 16 bytes and 9 to 15 above 255; memcpy 5.7 to 12.8 under 128 bytes; memset 1.0 to 3.4 above
+4 bytes. Under the rule and not closed (the front name's own compare, a few tenths of a nanosecond on a call of one to two
+bytes): memcmp of two equal bytes 0.85, memrchr of one and two bytes 0.75 and 0.85, strcmp of one byte that differs 0.98
+and of two 0.94, memset of 1 to 3 bytes 0.66 to 0.78. A cell within 0.2 of 1 is a tie: one cell moves that much with where
+the linker puts the code. After editing a NAME_body.h touch the sse2 and avx2 files (the ninqu build tracks them).
+
+Building with -march=haswell, which has no probe, found two bugs of the fork's own, both fixed: the __FMA__ branches of fma
+and fmaf lacked the guard for infinity times zero beside a nan, and a compiler that has the instruction fused the a*b+c of
+yn and failed it, so configure passes -ffp-contract=off (scripts/config.sh). A build for a machine that has the
+instruction is therefore a build the gate checks as well as the default one.
+
+aarch64 uses Arm's optimized routines (MIT OR Apache-2.0 with the LLVM exception, byte for byte in src/string/aarch64/arm/)
+for strlen, strnlen, strchr, strchrnul, strrchr, strcmp, strncmp, memchr, memrchr and memcmp, each behind a C front end
+(swar.h) that answers a short string or an early difference first, and memcpy and memmove from Arm's general-register
+routine. strcpy, stpcpy and memset are musl's (Arm's were slower). Timed on a Galaxy S10 (Exynos 9820) pinned to a little,
+a mid and a big core: 1.0 to 16 times faster, no cell below a tie, except strcmp and strncmp of equal strings at 4 bytes
+(0.62 to 0.88, the handover from byte steps to word steps), memcmp of one equal byte (0.75 to 0.85) and strchrnul of one
+byte (0.82). qemu is for what the code does, never for time.
+
+THE KERNEL LAYER
+----------------
+
+What the libc asks of a kernel is a contract, and each kernel has its file. Nothing in the common files knows a kernel.
+
+- Files are tagged (PORTABILITY.txt, rules 1 to 3): noun_linux.c, noun_fbsd.c, noun_other.c. Exactly one file of a noun
+  builds, chosen by scripts/tags.sh (the file of ARUU, byte for byte) in the order noun_OS_ARCH, noun_OS, noun_PROTOCOL, noun_ARCH, noun_other. The kernel comes
+  from the target triple at configure time (linux fbsd obsd nbsd dbsd). The machines are tags.sh's amd64 arm64 386 arm
+  riscv64 and the thirteen others of the fork (mips, ppc, s390x, and so on, all in that tags.sh).
+  The generic C of a function that has a file per machine is noun_other.c, so it builds when no machine file does.
+- A header that is a kernel's (errno, fcntl, stat, signal, the numbers of its calls) is a noun of the same kind:
+  bits/errno_linux.h and bits/errno_fbsd.h. The HEADERS rule (scripts/genconfig.sh headers) copies each winner under obj/
+  by its plain name (obj/arch, obj/include/bits, obj/src/internal), which is what the compiler finds, so no source says a
+  tag or a directory of a machine.
+- Generic code names no kernel call by number. What it asks of the kernel is a named operation, one static inline
+  function per operation, in src/internal/NOUN_os_KERNEL.h: fd, fs, id, mem, proc, sched, sig, clock, net, ipc, rand,
+  futex, tid, mutex, rlimit, brk, auxv and others (the futex operations carry priv to every backend, the fat libc's too: the
+  word the kernel clears and wakes at the end of a thread is woken shared, and a private wait on it is never woken). A kernel asked by numbered calls writes each as one line
+  __syscall(SYS_x, ...) in NOUN_os_numbered.h, which its _linux.h and _fbsd.h include and add to. Linux compiles to the
+  same instructions as before (the objects of x86_64 are identical to the tree before the layer, and same.sh for
+  all 18 machines). A kernel without numbered calls writes the same functions in its own header and its own files, and
+  touches no generic file. The answer of an operation is the raw one (a negative errno), the caller makes it -1 and
+  errno with __syscall_ret, and a cancellation point says _cp in its name. Where the kernel has a call for the time of
+  32 bits and one for 64, the choice is inside the operation, not in the caller. The numbers stay raw only where they
+  are the mechanism: syscall.h (the dispatch macros and the Linux number fixups), syscall(), the numbered cancellation
+  point (__syscall_cp.c, pthread_cancel.c), arch/ syscall_arch.h, the assembly files, and inline asm that names a
+  number in a machine file (lseek_x32.c, lseek_mipsn32.c). A kernel without numbers supplies its own cancellation point.
+  A header of the kernel wins by the order of -I and is included with <>, so the file next to the includer does not
+  win first.
+- Where a name of a call is allowed. The rule above is for src/common and src/mice, whose files name no number (two lines of src/common do,
+  in inline asm: lseek_x32.c and lseek_mipsn32.c). The files of src/linux and src/fbsd are a kernel's own and are the place a number is
+  written: the directory is their tag, so a file there needs no suffix (src/linux/linux-api/ioperm.c, src/fbsd/hub/timex.c). A call that
+  both kernels make is not copied there: it is a named operation of the hub or of NOUN_os_KERNEL.h, whose two bodies are these files.
+- Machine headers that two machines share are one file. A machine's header is NAME_MACHINE.h and the machine that has the same text
+  as an earlier one in the order of tags.sh (amd64 arm64 386 arm riscv64 riscv32 mips mips64 mipsn32 ppc ppc64 s390x sh m68k microblaze or1k
+  loongarch64 x32) is a link to it in the same directory (shm_mipsn32.h is shm_mips.h): the relation is in the tree, an edit of
+  the one is an edit of the other, and a machine that must differ replaces its link by a file. No family tag was made: the machines
+  that share a text are pairs (mips and mipsn32, amd64 and x32, ppc and ppc64, riscv32 and riscv64) more often than the kernel's
+  families, so a family tag would have covered 44 of the 102 copies and a table of them would have been a second place to edit.
+  tests/same.sh is the check of a move of this kind: the hash of every installed header is the same before and after.
+- A variant that is chosen as the program runs is a noun of its own, not a tag: memchr_avx2_amd64.c and memchr_sse2_amd64.c are the nouns
+  memchr_avx2 and memchr_sse2, both built, and memchr_amd64.c picks between them (cpu_arch.h). A tag ranks files of one noun
+  of which one builds; these are all needed, so they are not ranked and tags.sh needs no feature for them.
+- What two kernels do alike is one file. A file that two kernels would copy is a contract still too wide, and is cut
+  until what differs is a few lines. What the BSDs share is a _bsd file written against the generated names, never
+  FreeBSD's (sysctl, uname, setdomainname, getloadavg and the amd64 cancellation point are _bsd). A part moves to _bsd the
+  day a second kernel proves it shares it.
+- What only a kernel has (epoll, inotify, signalfd, timerfd, eventfd, prctl, the xattr calls) is noun_linux.c. A function
+  a program may reasonably call is ported on another kernel, never stubbed: by that kernel's own
+  call, or by exact code above the calls it has. Where a kernel cannot give what a caller expects, the function says so
+  with an errno and does not pretend.
+- Kernel-specific libc extensions are not in libc.a or libc.so. Each src/KERNEL/NAME.list is libNAME.a and libNAME.so of
+  those objects alone (linux-interfaces and fbsd-interfaces, symmetric). libc.so is the ANSI/POSIX core (plus the usual
+  musl feature-macro extensions). libc+NAME.so is a linker script that groups libc.so with libNAME.so, so the core is
+  not stored twice. A program that wants a part names it to the wrapper of the compiler (below), which links it with what it needs, or asks for -lc+NAME.
+- Linux is a backend like the others, and its output is the same as the tree before the layer existed: the objects, the
+  library and the installed headers of all 18 machines hash the same (the fork's tests/same.sh). It has no os/linux directory on
+  purpose: arch/ARCH/bits is Linux's, so a new upstream musl is a rebase, and a build for Linux came out byte for byte as it
+  did before the layer. A kernel that is not Linux adds its files by tag and touches none of those.
+- The layer is written for the kernels still to come. OpenBSD checks where a system call is made from, which the layer has to be
+  built to satisfy from the start. Static programs are the
+  first to boot on a kernel, since they need the system called before any dynamic linker exists, so the layer, then
+  threads, then thread local storage come before dynamic linking.
+- ninqu builds with a class for each object, the letters of its flags (o for -O3, m for the memory routines, n for no
+  stack protector), and follows the headers of a compile by its depfile, so the *_body.h are tracked. The allocator
+  directories (mallocng, armalloc, oldmalloc) and compat/time32 are rules of their own, chosen by MALLOC_DIR and COMPAT.
+  A file whose stem ends in a tag is read as one, so Arm's routines are arm_routines and NAME_routine.S. The build runs
+  in the tree it is configured in, so the gate copies the tree.
+- The fork's scripts/os-bits.sh KERNEL INC generates the numbers and structs of a kernel from its own sources (syscalls.master,
+  sys/errno.h, its headers), none typed, and names its files by the kernel. The names only Linux has stand at 128 and up,
+  where the kernel never answers, so strerror and the code that names them build unchanged. The bits of the model (linux)
+  are hand written and checked against the kernel's uapi headers by tests/uapi.sh MACHINE UAPI: every numeric macro and every
+  struct both define, as the compiler evaluates them (scripts/cvals.awk, shared with os-bits.awk), by meaning and not by
+  text. A difference is in scripts/lists/uapi-bits with its reason, or the gate fails.
+
+THE FREEBSD BACKEND
+-------------------
+
+FreeBSD's own libc carried the first boot of the kernel, before the fork built there; the fork replaced it and FreeBSD's is
+not on the disk. All 1319 objects of x86_64 build for FreeBSD 15.1. A static program with threads runs, and libc-test built for it (141
+static programs, run in the VM as an ordinary user) fails four, none the fork's: wordexp (also on Linux), socket (the
+kernel's own libc fails it too: a receive timeout of one microsecond), stat (the kernel gives a new file the group of its
+directory) and ipc_shm (the kernel rounds the size of a segment to a page). The VM is scripts/fbsd-vm.sh.
+
+How a call is made (syscall_arch_fbsd_amd64.h), found with a program that had no libc and asked the kernel through
+the fork's own files at -O0 to -Os, a check libc-test on FreeBSD has taken over: the error is the carry flag with
+a positive errno, negated in the stub and nowhere else so that every file above reads a negative errno as on Linux; rdx
+is a second result; rdi, rsi, r8, r9 and r10 come back changed. Declaring only rdx changed lost a pointer held in r8 at
+-O1: the test holds ten values live across one call for that.
+
+What the kernel does by its own design and the libc follows:
+- Signals: the kernel's sets of 128 bits, so sigset_t is the kernel's size and its records (kinfo_proc, ucontext_t) hold
+  the libc's own types. The three signals of libc are 65 to 67, and the numbers between 32 and 64 are not for a program.
+- Threads: thr_new, thr_exit and umtx (futex_os_fbsd.h: __wake and __futexwait by the user mutex call; a wait on a word
+  with the top bit set needs a cast or every contended mutex spins). A detached thread leaves its memory to the next
+  thread made, because the kernel reads it as the thread ends.
+- Mutexes that give their priority or are marked when their owner dies are the kernel's own umutex laid in the mutex
+  (thread/mutex_os_fbsd.c, which keeps the lists the kernel reads).
+  The word of libc that the kernel assists has its lists and its priority in one place, common/internal/mutex_word_body.h, and the generic
+  files of the mutexes call hooks of the kernel's mutex_word.h (linux: the body; fbsd: nothing to do, as no mutex there is a word that is
+  assisted; mice: the body where the kernel runs it).
+  The fat libc picks as it runs (__mice->mutex_whole): the same body on FreeBSD (common/internal/umutex_body.h, src/mice/fbsd/mutex.c),
+  the word, the robust list and the PI futex on Linux (src/mice/linux/mutex.c). Its code of one kernel goes in that kernel's directory:
+  a name ending _linux.c or _fbsd.c is a tag, and the fat build leaves it out. clone of the parts takes the signal at the end of the child as a number of the program (the low byte of the flags), and on Linux is made over
+  __clone of the fat libc (src/mice/thread/clone.c, the one call of the Linux part that is in the list of neutral internals); tests/clone.c runs on both kernels. When libc-test is run against a libc, count the programs
+  built (140 static ones): one that does not link is not in the list of failures.
+- Timers by ktimer, spawn by vfork, interface lists by sysctl, shared memory and named semaphores by shm_open2 and
+  shm_rename (no file in a directory), clock_getcpuclockid by the kernel's clock of a process, and SIGEV_THREAD of
+  mq_notify as a thread of libc that waits for the signal the kernel sends. The message queue calls exist only while
+  mqueuefs is loaded: without it a program gets SIGSYS, as with FreeBSD's own libc.
+
+THE NETBSD BACKEND
+------------------
+
+libc.a builds for amd64 from the headers of 11.1 and libc-test runs in the machine of scripts/nbsd-vm.sh. It is src/nbsd
+beside src/fbsd, and what the two have alike is in src/bsd, the tree of the family: the call stub (an error is the carry
+flag and a positive number, a second answer is in rdx), the terminal calls, the addresses of the interfaces, getrlimit,
+waitid and more. There is no shared libc, no fat libc and nothing for aarch64 (the number of a call is in the instruction
+there). Cross built on Linux:
+
+  CC="clang --target=x86_64-unknown-netbsd -nostdlibinc -fuse-ld=lld" AR=llvm-ar RANLIB=llvm-ranlib \
+  	ninqu -DSHARED=no -DDESTDIR=DIR INSTALL
+
+scripts/libc-gate-nbsd.sh TREE builds it so, runs libc-test in the machine as an ordinary user and compares what fails with
+the fork's tests/libc-test.nbsd. Expected: the tests that need a shared libc, wordexp (the base fails it on every kernel),
+two of the math ones (the same on Linux), api/termios (the kernel has no TAB1 and TAB2), and what is the kernel's own:
+
+  pthread_mutex_pi, pthread_robust  no lock gives its priority: __futex answers ENOSYS, and the attribute says so
+  raise-race                        a process has at most 32 real time signals waiting, what is sent past them is lost
+                                    without an error, and the test waits for a hundred
+  sigprocmask-internal              32 is SIGPWR here and a program may block it
+  stat                              a new file has the group of its directory, as on FreeBSD
+
+How the things the kernel does not have are done:
+
+  threads      a stack is mapped by libc and the thread begins by _lwp_create on a context. the kernel clears no word as a
+               thread ends, so the last thing of a detached one is assembly that uses no stack (__lwp_leave)
+  futex        the kernel reads the time of every operation, a wake also, so each call passes it
+  ids          setresuid and setresgid are reached by the calls there are, and what none of them reaches is refused
+  files        a rename with flags and pwrite on a file opened to append are refused: there is no flag to say it
+  timers       the kernel signals the process, and the thread that takes the signal sends it on to the one of the timer
+  names        ttyname looks the device up in /dev/pts and /dev, telldir keeps marks of its own, the path of the programme
+               is asked of sysctl
+  scheduling   the priorities are 0 to 63, and an affinity of none set is every processor
+
+SYMMETRY AND THE STANDARDS
+--------------------------
+
+Checked by preprocessing every standard header under -std=c99, -D_POSIX_C_SOURCE=200809L and -D_XOPEN_SOURCE=700 for the
+fork and for upstream musl (7813e911, headers installed with make install-headers) and comparing the names and macros each
+shows: what the fork shows that upstream does not is pollution, and the strict modes must show none. Found and fixed:
+stdlib.h defined uint32_t for arc4random in every mode, time.h defined CLOCK_REALTIME and the Linux clocks in every mode,
+and accept4, dup3 and pipe2 (POSIX.1-2024) warned as "not in POSIX". FreeBSD's CLOCKS_PER_SEC was the kernel's 128 while
+clock() returns microseconds, so a program dividing by it was off by 7812: it is 1000000 on every kernel, as XSI says.
+
+The rule, held by the build: libc.a and libc.so hold the ISO C and POSIX core and what both kernels have alike, and nothing
+one kernel alone has. What a kernel alone has is its part, libNAME.a and libNAME.so (src/KERNEL/NAME.list), on every machine
+and for both kernels: the Linux part is what Linux offers (epoll, eventfd, inotify, timerfd, memfd_create, mremap, statx,
+sysinfo, gettid, prlimit, ptrace, membarrier, clone and the rest of the list) and, on FreeBSD, its imitations; the FreeBSD part
+is what FreeBSD offers (kqueue, jail, procctl, nmount, devname, getfsstat, the sysctl calls, capsicum and the rest). libc.a
+is linked with every part left out and must stand (genconfig.sh, closed), so a core object that needs a part fails the build.
+
+A part takes the core's state and functions from libc.so at run time and never holds a copy: it is linked against libc.so
+alone. What it may call of the core is a reserved __ name declared with part_api (features.h) where the core declares it,
+and nothing else is exported: grep part_api is the list. A lock, a table or an allocator is the core's own, so the abort
+lock of clone() is the one fork() takes. A helper only the parts use is in a part (statx_fill, kevent_apply, procctl,
+copyfd), one that several files of the core and a part use is part_api (the sysctl calls, __physmem, the thread name), and a
+kernel call the core and a part both make is an inline in a header of the kernel's folder (lsysinfo.h), compiled where it is
+used. A part's own call never reaches for a core object that a program could replace: a call of the core's own is a __ name.
+
+The FreeBSD tree, compared the same way, shows in the strict modes what POSIX lets an implementation add and no free identifier:
+the members its kernel's structs have (sa_len, sun_len, st_flags, st_birthtim, d_fileno, c_ispeed), more E codes, and names of
+the reserved prefixes AF_, SO_, NET_RT_ and P_. Not done: the machines other than amd64 are not built since the assembly files
+lost their .hidden of __clone and __syscall_ret.
+
+THE INTERFACES OF EACH KERNEL
+-----------------------------
+
+Each kernel's interfaces are one part of the libc, built on every kernel: native where the kernel has them, imitated where it
+has what does the same, absent where it has not. The part is never in libc.a or libc.so, which hold the standards alone.
+
+  part               native on  directory of the sources     lists the part
+  linux-interfaces   Linux      src/TREE/linux-api           src/linux/interfaces.list
+  fbsd-interfaces    FreeBSD    src/TREE/fbsd-api            src/fbsd/interfaces.list
+  bsd-library        both       src/common/bsd-library       src/common/bsd-library.list
+
+src/linux/linux-api is what Linux does, src/fbsd/linux-api what FreeBSD does for it, and src/common/linux-api what is the same
+over both; the same for fbsd-api. A noun with no file in the tree of a kernel is absent there, and the linker says so to a
+program that asks for it; a call is never there to answer ENOSYS. A noun is imitated only where what the other kernel has does
+the same, and when it does half of it the half is there (delete_module is on FreeBSD, init_module is not, for kldload takes a
+path and Linux's takes an image). The numbers of the other kernel's records are in src/common/internal (fbsd_abi.h,
+event.h). A part does not need another part, with one exception, the hub (below): where it needs a call it makes the kernel's own, and what
+two of them need is in the core under a name of the reserved kind (part_api in features.h: __thread_fork, __post_Fork). The hub is
+the exception since what it holds is not the core's and not one part's: it is what the interfaces of one kernel and of the other are
+both made over, so it is in neither, and the core, which holds the standards alone, is not made to carry it. scripts/api-matrix.sh lists
+each noun of each part with the trees that hold a file of it.
+
+FreeBSD's own on Linux, each over what Linux has: cpuset (affinity), extattr (xattr), rtprio (scheduling policies), wait6 (over the wait of the hub,
+which waitid is made over too), abort2, chflags (the flags the file systems keep: nodump, immutable, append), kqueue, kqueuex and kevent (epoll,
+timerfd, inotify, pidfd, with the filters read, write, timer, signal, vnode, proc and user), sysctl, sysctlbyname and
+sysctlnametomib (uname, sysconf and /proc, for the names a program asks to know the machine by), getfsstat and getmntinfo
+(the table of mounts), nmount and unmount (a null mount is a bind), devname (sysfs), funlinkat, uuidgen, kcmp, getpagesizes and
+close_range, ntp_adjtime and ntp_gettime (over adjtimex; the modes of FreeBSD's clock source are refused), and shm_rename
+(renameat2 on the file of the object). What Linux has no kind of is
+not there: jail, mac, audit, rctl, ktrace, kld, capsicum, thr. procctl (the reaper, the trace switch, the signal at the death of the parent and no new privileges, over the attributes of a process of the hub, for the caller; see "The attributes, the wait and the clock" below). pdfork, pdkill and pdgetpid (over the pidfd for PD_DAEMON; one that is not
+asked for it holds the child by a socket whose other end is a keeper process of its own, which ends the child when the last copy is closed, as FreeBSD does; the keeper holds a
+pidfd, so pdkill and pdgetpid are asked of it. one difference stays, as the kernel owns it: the child of FreeBSD is not waitable and is reaped by the kernel, here
+it is a child of the caller and is a zombie until waited for), and rfork (the
+table of descriptors shared, copied or emptied, with a new process, or copied or emptied for the caller; sharing the memory,
+RFNOWAIT and the rest are
+refused), kinfo_getproc and kinfo_getallproc (the record of FreeBSD's kinfo_proc, 1088 bytes, in kinfo.h; on Linux kern.proc.pid
+and kern.proc.all of sysctl are made of /proc, and the fields that are places in the kernel's memory are zero), and bindat and connectat (a thread of its own, with a working directory of its own, enters the directory and makes
+the call on the same socket: the caller's directory is untouched and nothing is read from /proc, so it holds in a root of its
+own or an image).
+
+Linux's on FreeBSD: epoll, inotify, eventfd, signalfd, timerfd, ptrace, xattr, sendfile, splice and the rest of the matrix, and
+now clone (over rfork: a process that shares the memory is the vfork shape, a thread of the same group is not there), process_vm
+(a tracer's read and write of the memory, the process stopped for as long as it takes) and delete_module. Not there and why: cap
+(Linux capabilities), fanotify, pivot_root, setns, unshare, setfsuid and setfsgid (FreeBSD has no kind of namespace or file
+system id apart from the process's), tee, mremap and remap_file_pages (FreeBSD has no call that moves a mapping of a file).
+
+FreeBSD's calls that Linux has a counterpart of and no body yet: those of the x86 (sysarch: arch_prctl and the protection keys),
+the handles of files (name_to_handle_at, of which a handle of at most 16 bytes of data fits FreeBSD's record) and the lists of access
+(the attributes system.posix_acl_access and system.posix_acl_default). Each needs a header pmusl does not have, and no port calls one.
+
+THE HUB
+
+An API of one kernel that the other imitates was two bodies, one in each tree, that shared nothing but numbers: xattr over
+extattr and extattr over xattr were 355 lines that repeated the same switch of twelve calls, the same split of a namespace and
+the same list. The hub is that written once. An API is a body in src/common (src/common/linux-api/xattr.c, src/common/fbsd-api/
+extattr.c) over a few small functions of the part hub (src/common/hub.list, built as libhub.a and libhub.so, with no header),
+which each kernel has its own file of (src/KERNEL/hub/fattr.c) and every kernel answers the same way, in the shape of the
+richest of the APIs over it (src/common/internal/fattr.h). Where a kernel has the API itself, its own body stays beside the
+common one (src/linux/linux-api/xattr.c, src/fbsd/fbsd-api/extattr.c): the tree of a kernel is chosen before src/common, as for
+any noun, but only where hubcheck shows it answers exactly as the common body does. A kernel that has it not builds the common body,
+linked to its own hub. The parts that are made over it say so by "needs hub" in their list (src/KERNEL/interfaces.list): its shared object is linked
+against libhub.so and grouped with it in libc+NAME.so. The archive of such a part holds only its own objects: lib/libNAME.needs, written
+at install, names what the wrapper of the compiler (below) links after it, hub included. A part the program names itself (-llinux-interfaces, with no word asking for it) gets the same.
+
+What a hub function takes and gives is the rule that a backend is never given a number or a flag of another kernel: the names
+and flags of the API are the public ones (XATTR_CREATE), a namespace is the string of the name ("user.x"), an answer is a size or a
+negative errno, and what a kernel cannot give is the errno of the request, as Linux gives it ("a noun is imitated only where..."
+above). What a backend adds to be the same as Linux is in the backend: the flags of create and replace that FreeBSD has no
+call for, ENODATA for what FreeBSD calls ENOATTR, ERANGE for a name that is empty or too long, ENOTSUP for the namespace the kernel
+has none of. The namespace of FreeBSD that only its administrator reaches (system) is the trusted one of Linux, in both
+directions: extattr over Linux asks for "trusted." and xattr over FreeBSD means it by the same name, where each kernel kept the
+other's before ("system." on FreeBSD, which on Linux is the name of the access lists).
+
+Done over the hub: xattr and extattr (fattr.h); mount, umount, umount2, nmount, unmount and reboot (mount_do.h: __mount_do, __umount_do,
+__reboot_arg and __reboot_do); prctl and procctl (procattr.h); wait6 and waitid (wait_do.h); ntp_adjtime and ntp_gettime (timex_do.h). The flags of the mount calls are the hub's own numbers (MD_*, which are Linux's), and a body above
+turns the flags of its tree into them (mount_flags.h), since the MS_* and RB_* of the fat libc are MICE's and neither kernel's: the
+MICE backends of mount, unmount and reboot (src/mice/KERNEL/mount.c) are gone, the table of mounts stays there. Only xattr has a
+native body besides the common one (src/linux/linux-api/xattr.c). The reference of a foreign API is its home kernel, and the common
+body is never a cut down of it. nmount hands the pairs (the iovec, binary values too) to the backend as they were given
+(__nmount_do): FreeBSD gives them to its kernel and leaves the kernel's own errmsg, and Linux joins them into the options of its
+mount and writes errmsg in the same way, on a failure only, with its own text (strerror of what the kernel said, or the reason it
+gives itself: a value that holds a NUL cannot be an option of Linux's mount, EINVAL). THE TEXT OF errmsg IS THE ONE ALLOWED
+DIFFERENCE, and hubcheck compares only that it is there on a failure and left as it was on success. The flags of mount are all the
+MS_* of the headers of Linux (mount_flags.h): RDONLY, NOSUID, NODEV, NOEXEC, SYNCHRONOUS, REMOUNT, MANDLOCK, DIRSYNC, NOSYMFOLLOW,
+NOATIME, NODIRATIME, BIND, MOVE, REC, SILENT (VERBOSE is its bit), POSIXACL, UNBINDABLE, PRIVATE, SLAVE, SHARED, RELATIME, KERNMOUNT,
+I_VERSION, STRICTATIME, LAZYTIME, SUBMOUNT, NOREMOTELOCK, NOSEC, BORN, ACTIVE and NOUSER (RMT_MASK is a sum of those), the magic
+MS_MGC_VAL in the top half is dropped as the kernel does, and a bit that is in none is passed to the kernel as it is, as the call
+of Linux does: no flag the kernel takes is refused. umount2 has FORCE, DETACH, EXPIRE and NOFOLLOW, and any other bit is EINVAL,
+as in Linux. A flag that FreeBSD has no counterpart of (everything but RDONLY, NOSUID, NOEXEC, SYNCHRONOUS, NOATIME, NOSYMFOLLOW,
+REMOUNT and BIND; NODEV, RELATIME, STRICTATIME and SILENT are what it does without being asked) is EINVAL there, the same on
+every part of FreeBSD, and umount2 DETACH, EXPIRE and NOFOLLOW are EINVAL too. The fat libc names every one of them
+with a number of MICE's own (bits/mount_abi.h of MICE: one bit each, the propagation flags too, MS_ALL their sum, and MNT_DETACH,
+MNT_EXPIRE and UMOUNT_NOFOLLOW beside MNT_FORCE), which mount_flags.h turns into the hub's, and a bit that is none of them is
+EINVAL on every kernel (hubcheck tries the first bit past them and a far one). The libc of one kernel has no MS_ALL and keeps passing
+such a bit to its kernel. reboot takes all of what the kernel of Linux has: AUTOBOOT, HALT_SYSTEM, POWER_OFF, ENABLE_CAD, DISABLE_CAD,
+SW_SUSPEND, KEXEC and RESTART2; FreeBSD does AUTOBOOT, HALT and POWER_OFF, the keys by its sysctl (kern.vt.kbd_reboot), and
+SW_SUSPEND, KEXEC and RESTART2 are EINVAL there. What FreeBSD answers other
+than Linux, and is closed in the backend: unmounting a place that is not there is ENOENT. Not closed, said by the kernel: the
+remount of a tmpfs that was given options is refused by FreeBSD, and moving, sharing and binding a tree below another are EINVAL
+there. reboot is never called by a test: hubcheck reads only __reboot_arg, the number each kernel asks for, against a table of its
+own for Linux and FreeBSD.
+
+The hub is the one part that is allowed to be needed by another. The event queue (kqueue, epoll and signalfd) is the next function
+that the same way would make one body of; it is not in the hub yet.
+The queue stays internal to the libc (__evq_*), not an interface of MICE, and the keeper process of pdfork on Linux stays as it is,
+its difference documented above.
+
+THE ATTRIBUTES, THE WAIT AND THE CLOCK (hub step 3)
+
+Each has one body of the foreign API in src/common (common/linux-api/prctl.c, common/fbsd-api/procctl.c, common/fbsd-api/wait6.c,
+common/process/waitid.c, common/fbsd-api/clock.c) over the functions of the hub that every kernel answers alike
+(src/KERNEL/hub/procattr.c, wait.c, timex.c; procattr.h, wait_do.h, timex_do.h). None has a native body beside it, as
+the native ones were a call of the kernel with nothing to gain by the jump: scripts/lists/hub names no new noun, and SPECIALISE does
+not change them. What a body cannot make of the hub's functions it gives to the kernel's own call (__prctl_own, __procctl_own): the call
+of the kernel with what it was given, so that the API of a kernel is not cut down on that kernel, and for another kernel EINVAL, the
+answer of Linux to an option it does not know and of FreeBSD to a command. The numbers of a body are those of the tree it is built in
+(the fat libc has MICE's idtype_t, W* and signals), and a backend is given the hub's (WD_*) and turns them into its kernel's. The status
+of a child that continued is __WSTATUS_CONTINUED of wait_abi.h (0xffff, 0x13 for FreeBSD's own libc, which is the number of SIGCONT).
+
+prctl, over Linux's own checks of an option (what the other arguments must be, which values are refused):
+  PR_SET and GET_PDEATHSIG   both (FreeBSD: PROC_PDEATHSIG_CTL and STATUS); a signal over 64 is EINVAL as in Linux
+  PR_SET and GET_DUMPABLE    both (PROC_TRACE_CTL and STATUS); 2 is EINVAL to set, and FreeBSD never says 2, which Linux does after a
+                             program that changes its user
+  PR_SET and GET_NAME        both (thr_set_name, and the list of the threads of the process for the name)
+  PR_SET and GET_CHILD_SUBREAPER  both (PROC_REAP_*; setting what is set and clearing what is clear is not an error, as in Linux)
+  PR_SET and GET_NO_NEW_PRIVS    both (PROC_NO_NEW_PRIVS_*); set takes 1 and zeros, get takes zeros, anything else is EINVAL
+  PR_SET and GET_TIMING      both, which the kernel of Linux does as a constant: only statistical timing there is
+  every other option         Linux: its own call. FreeBSD: EINVAL, because it has nothing to make it with: the capabilities (KEEPCAPS,
+                             CAPBSET, SECUREBITS, AMBIENT), seccomp (GET and SET: a process there is never in a mode of it, but a
+                             GET that said 0 would be a pretence of having the option), the slack of timers, the TSC switch, the
+                             speculation controls, transparent huge pages, MDWE (W^X of FreeBSD refuses the writable and executable
+                             at once but lets a mapping gain exec later, which MDWE does not), the Yama tracer, the map of the process
+                             (SET_MM), MCE, the registers of the machine (ENDIAN, FPEMU, FPEXC, UNALIGN), the tag of addresses
+procctl, over FreeBSD's own checks (acquiring what is held is EBUSY, releasing what is not is EINVAL, no_new_privs status is ENABLE
+or DISABLE), for the process that asks (the id 0 or its own pid):
+  PROC_REAP_ACQUIRE and RELEASE   both
+  PROC_TRACE_CTL (ENABLE, DISABLE) and STATUS   both (the status tells -1, 0 or the tracer, which Linux has in its status file)
+  PROC_PDEATHSIG_CTL and STATUS   both
+  PROC_NO_NEW_PRIVS_CTL (ENABLE) and STATUS     both
+  every other command             FreeBSD: its own call. Linux: EINVAL, with the reason of each: REAP_STATUS, GETPIDS and KILL (the kernel
+                                  does not say which processes a reaper holds, nor which is a reaper), TRACE_CTL DISABLE_EXEC (a
+                                  process there is dumpable again after an exec), ASLR (Linux can switch it off for the next exec and
+                                  cannot force it on, nor say whether the image has it), PROTMAX, STACKGAP, WXMAP, LOGSIGEXIT, KPTI,
+                                  TRAPCAP and SPROTECT (no counterpart that does what these do), and the kinds of id other than a
+                                  process
+  another process                 FreeBSD: its own call. Linux has no call that acts on another process: ESRCH when there is none,
+                                  EPERM when there is
+wait6 and waitid (WD_*: the kinds P_PID, P_PGID and P_ALL; the changes WEXITED, WSTOPPED and WCONTINUED; WNOHANG and WNOWAIT): both do
+all of them, on both kernels, and WTRAPPED and the kinds of id that are not the three are EINVAL on both. The record is the one of the
+program, written by name (si_signo, si_code, si_pid, si_uid, si_status), with the signals in its numbers, and is zero when nothing
+had changed. A wait with no change asked for, and one with an option that is none, is EINVAL. __WNOTHREAD, __WCLONE and __WALL are such options: FreeBSD's children belong to the process and not to a thread, so a wait that
+leaves out the children of the other threads has nothing to say there, and is EINVAL on both. THE ALLOWED DIFFERENCES: the use of the
+children of a child (wru_children) is zero on Linux and is in wru_self there, as the kernel gives one record for both; FreeBSD tells
+them apart.
+ntp_adjtime and ntp_gettime: the fields both kernels have (the offset, the frequency, the errors, the status, the constant, the
+precision, the tolerance and the counters of the PPS) and the modes both have by one number (OFFSET, FREQUENCY, MAXERROR, ESTERROR,
+STATUS, TIMECONST, TAI, MICRO, NANO), on both. The modes of FreeBSD's clock source (0x4000, 0x8000) and any other are EINVAL on Linux;
+a caller that may not set the clock is told EPERM by FreeBSD first, and by Linux EINVAL for such a mode (the order of the checks is the
+kernel's). clock_adjtime on FreeBSD (not over the hub, because the record is the tree's own struct timex, which on FreeBSD has no time,
+tick or tai) does CLOCK_REALTIME and the modes above, EOPNOTSUPP for a clock that is not disciplined and EINVAL for one that is none.
+The fat libc has its own: src/mice/time/clock_adjtime.c over __timex_do and __ntptime_do, with a struct timex of MICE (src/mice/include/
+bits/timex_struct.h, the record of Linux with 64 bit words, and the modes both kernels share in timex_abi.h) and the clock ids of MICE
+(the parts take them as the kernel's own, which is why a part could not do it). The time is taken from ntp_gettime after the call, the
+tick is 1000000 over sysconf(_SC_CLK_TCK) (no mode changes it), the offset of TAI is the kernel's, and the tick, the single shot and the
+step of the clock are EINVAL on both. adjtimex is the common one over it, and the parts of both kernels of the two are left out of the
+fat libc as any the libc has itself; adjtime is src/mice/time/adjtime.c over __slew_do (timex_do.h): the amount in nanoseconds and what was left of the last one, the single shot on Linux and
+adjtime(2) on FreeBSD, and hubcheck reads it on both (its limits are musl's).
+A bad pointer given to prctl, procctl, wait6 or waitid is a fault of the program, as it is for the rest of the libc, and not EFAULT.
+
+Behaviour is the same on every kernel or the request has its errno: a check that is made at run time to choose a path is not
+the way, and no call answers ENOSYS in place of a body. THE RULE OF SPECIALISE: it changes speed and size and never what a call
+answers. A native body of a kernel is the fast path of a noun only if it behaves exactly as the common body does, and where it does
+not it is not kept: FreeBSD's own extattr keeps attributes of the user namespace on a symlink, which Linux cannot, so extattr has
+no native body on FreeBSD (src/fbsd/fbsd-api/extattr.c is gone) and goes through the common body in both settings. scripts/mice/
+hubcheck.c is the gate for a noun (hubcheck.sh builds it as one fat program for each libc, and "same" compares outputs): a line
+for each request and its answer, run on each kernel and for each SPECIALISE, as a user who is not the administrator, in a
+directory that keeps the attributes of the user namespace; the outputs of the two settings must be one, and those of the two
+kernels too. There is no class of difference between the settings. The classes that remain are the ones both settings share
+because the kernels differ: a namespace that only the administrator reaches (trusted) is refused to the caller as an absent
+attribute by Linux (ENODATA) and as EPERM by FreeBSD, and listing it is empty on Linux and EPERM on FreeBSD, so the test says
+"denied" for any of them.
+
+SPECIALISE (scripts/mice/libc.sh, written in the conf of the wrapper; speed when it is not said) is what the fat libc does with the nouns of
+scripts/lists/hub, whose body is the one of src/common:
+  size   that body alone, once, as the name of the call: no stub and no jump of its own. What differs between the kernels is only
+         the few small functions of the hub, which are reached by the stubs of the fat libc (a jump through a row of a table), so the
+         bytes that differ between kernels are those, and the body is the shared one.
+  speed  the body of a kernel that has its own (the object its build made of src/KERNEL, and no other) is joined as for any part,
+         and the name of the call is a stub whose row is that object for that kernel and the one body for a kernel that has none (its
+         public names renamed __hub_NAME). A call goes through the one jump of its stub, as before the hub, and reaches the native
+         body of its kernel; the one body of the hub is only for a kernel that has no native body of the noun. pmusl-cc --kernel=NAME has
+         the same choice with no jump: the kernel's own body where it has one for speed, and the one body for size.
+Measured (amd64, stripped): a program that calls mount, umount and reboot was 14000 and is 14664 for speed and 14648 for size (the
+tables of flags of the common bodies and the stubs of the hub, which the two kernels' bodies had not); hubcheck is 78352 and 77424.
+A noun is put in speed only where tests/hubtime.c measures it to gain. epoll does (amd64, ns a call, native and common:
+epoll_wait 170 and 521, epoll_ctl 151 and 1220); xattr does not (getxattr 570 and 561, listxattr 478 and 484), so it is not.
+No setting is a body that uses no function of the kernels, and none is one that tests which kernel it is on: a function of a kernel is
+the only place a kernel is told apart, as everywhere in the libc.
+
+The libraries of the BSDs are the part bsd-library, the same on every kernel and written once in src/common: fts (the walk of a
+file tree), vis and unvis, readpassphrase, nlist (the symbols of an ELF file), humanize_number and expand_number, flopen,
+pidfile and stringlist. Their headers are under kernel-specific/bsd-library, so a program built with none of the parts does not
+see them, and what libc.so exports is the standards alone. The headers of the BSDs that are macros or inline are there too
+(sys/queue.h, sys/tree.h with the splay and red-black trees, sys/endian.h, bitstring.h), with execinfo (backtrace by the frame
+pointers) and pthread_np (the name and the number of a thread). The database of capabilities (cgetent and its family, over the text file; the hashed form is not kept) and the classes of login
+(login_cap.h: the class of a user, the typed values of a class, the times and the places a user may come from) are the same on
+every kernel, with _secure_path, and are in libutil.h and login_cap.h. kvm.h (the table of processes of libkvm: kvm_getprocs, kvm_getargv, kvm_getenvv, of a live system only) and libprocstat.h
+(the processes, their strings, groups, umask, limits and path) read the table of the system, which Linux has made of /proc
+(kern.proc.all, .pid, .pgrp, .session, .uid, .ruid, .gid, .rgid, .args, .env, .groups, .umask, .rlimit). Left to add: the files, maps and
+stacks of a process. the files and the maps are (kinfo_getfile, kinfo_getvmmap, procstat_getfiles and its info calls):
+the records have FreeBSD's layout (1392 and 1160 bytes, each cut at its path and rounded to eight) and its numbers (the
+families of an address, the types of a file, the flags, the protection with the bits of what it may be raised to), so
+that a program reads the same from either kernel. here they are made of /proc (the descriptors, fdinfo, smaps) and, for a
+socket, of a copy of its descriptor (pidfd_getfd) that is asked what it is. kernel stacks are not kept here. setusercontext (the class of a user put to work: group, login,
+priority, limits, umask, path, environment, the processors, the user) is in login_cap.h with setclasscontext, and is written once;
+what each kernel has its own way is four calls (src/KERNEL/bsd-library/login_kernel.c): the login name of the session and the class
+the kernel keeps for it (FreeBSD's setlogin and setloginclass; Linux keeps neither, and its files say so and do nothing), the
+processors (a set of its own made by cpuset on FreeBSD, sched_setaffinity on Linux) and the priority outside what nice says (the
+real time and idle scales of rtprio on FreeBSD, the nearest nice value on Linux). The label of the kernel (LOGIN_SETMAC) is not kept.
+
+A call of a part that is given a signal by its caller, or gives one (pdkill, the signal of the death of the parent of procctl and prctl), converts it with __signal_kernel and __signal_program (signal_kernel.h): the program has the numbers of its libc, which on the fat libc are MICE's own and are neither kernel's, and the kernel has its own. On a libc of one kernel both change nothing.
+
+The fat libc (src/mice) has the interfaces of every kernel in it, for as many kernels as MICE_KERNELS (src/mice/internal/mice.h)
+names: that one list gives the id of each kernel (the first member of the table of MICE), the arms of MICE_FN and MICE_OF, and the
+kernels scripts/mice/parts.sh builds, so a kernel added there has no table, ternary or boolean to find elsewhere but the
+directory of its backend (src/mice/NAME) and the entry of the program that tells it apart (src/mice/arch/crt_arch_*.h).
+scripts/mice/parts.sh (run by libc.sh) builds the tree once for each kernel of scripts/lists/kernels with that kernel's own
+triple, which is the build the kernel has itself, takes the objects of linux-interfaces and fbsd-interfaces from it, and renames
+every symbol they define __part_KERNEL_NAME. The name of each public call is then a stub of a few instructions that jumps
+through a row of a table with one entry for each kernel, picked by the id of the kernel the program found (scripts/mice/join.sh,
+which the wrapper joins the backends of a program with as well, docs/PORTABILITY.txt; one object for each call, so a program links the code of the calls it makes and no other); a kernel that has no
+backend for it has __mice_absent in its entry (src/mice/misc/absent.c), which sets ENOSYS and returns -1: the one place where an
+absence is told when the program runs and not when it is linked. The stubs and the objects of a part are an archive of their own,
+DIR/lib/libKERNEL-interfaces.a, as on a libc of one kernel: a program that did not ask for the part (--part=NAME) has none of
+its calls, so a configure that only links does not take what no header declares. bsd-library and the headers are the same on every kernel.
+What a part object calls of its kernel's libc with that kernel's numbers (open, fcntl, fstat, ioctl, wait4 and the like, named in
+scripts/lists/raw) is joined to the copy of that kernel's own libc, taken from the same build and renamed with the part, so the
+object passes Linux's flags to Linux's open and FreeBSD's to FreeBSD's whatever the fat libc reads. The headers of each part are
+those of its own kernel's build (include/kernel-specific/linux-interfaces, fbsd-interfaces and bsd-library), which a program names to the wrapper as --part=NAME, as it would name the part to any other compiler of this libc.
+What is joined is only what is right to run: a part object is left out when it calls a marked call (below) or one of scripts/lists/views (a call whose
+arguments are flags, requests or records numbered by the kernel the object was built for, which the converters of MICE would read
+as numbers of MICE, and that the kernel's own libc has no thin copy of), calls an internal of the fat libc that is not in scripts/lists/neutral,
+calls what the fat libc has no copy of, defines what the fat libc defines, defines data for the public, or
+calls an object that is left out. Inside a joined part errno is in MICE's numbers: its constants come from MICE's
+bits/errno.h, which parts.sh puts first, and each result of the kernel is converted where it is made (__errno_program, by
+__SYSCALL_RESULT in syscall.h); __syscall_ret converts nothing, since it is also given errors the part made in MICE's numbers. parts.sh says how many
+are joined and leaves what it left out, with the reason, in DIR/parts.left. Tried: one program with eventfd (the Linux backend over
+eventfd2, the FreeBSD one over __specialfd) and epoll_create1 (Linux only) gives the same answers on both kernels, and
+epoll_create1 on FreeBSD is ENOSYS. What is left out is to be written over the calls of MICE (the first form) or over the raw
+system call of its kernel, one noun at a time, and the list of reasons is the queue; the speed setting of docs/PORTABILITY.txt is
+the same choice for a noun worth it. A kernel that is not in the tree is added by its line in scripts/lists/kernels, its system
+word and its backend.
+A program made for one kernel (pmusl-cc --kernel=NAME) is the other way of using the same libc, and needs no second build by the
+person who makes it: libc.sh builds, after the fat libc and its parts, the libc for each kernel in DIR/kernel/NAME
+(scripts/mice/only.sh), from the same sources with MICE_ONLY=NAME. in that build no kernel is picked and none is asked as
+the program runs: MICE_FN and MICE_OF name the one kernel's code, __mice is the address of its table, and the entry of the
+program (crt_arch_*.h) knows how it was entered. the parts of that kernel are in it under their own names, with no stub and
+no row of a table, so a call the kernel has no backend for is a name that is not there and the link says so, as for any
+other call that is absent. the choice is made once, when the program is linked, and costs nothing as it runs.
+
+Calls that convert numbers. A function of the fat libc that converts the numbers of MICE (flags, requests, signals, records)
+to those of the kernel that runs, or hands what it is given to one that does, is marked MICE_NUMBERED(name); above its
+definition (src/common/internal/numbered.h). The mark puts the name in the section .mice.numbered of the object, which is
+not loaded and is not in a program; parts.sh reads the marks with llvm-readelf, adds the other names of the same code (weak
+aliases), and fails on a mark no object defines. views holds only calls that pass numbers on through a call that is not
+marked. A new wrapper that passes flags through is marked by hand, and tests/marks.sh DIR finds the one that is not: a function of the build that calls a marked
+call (by its relocations) is marked, or a raw call (scripts/lists/raw), or is in scripts/lists/unmarked with why it passes no number of its caller on.
+
+What converting costs, in ns a call, FreeBSD 15.1 in a virtual machine, the libc of FreeBSD against the fat libc: getppid
+43 and 44, fstat 87 and 94, stat 172 and 165, a send with its recv 342 and 368, sendmsg 464 and 473, sigaction 87 and
+105, sigprocmask 93 and 88, raise 1121 and 1702, kill of itself 1109 and 1429. On Linux, a libc of one kernel against
+the fat one: stat 294 and 291, raise 1636 and 1741. Records and flags cost little. A signal costs on delivery, since its
+number and the mask it interrupted are converted: the handler is wrapped and the set is gone through bit by bit.
+
+The kernels. pmusl names its kernels once, in scripts/lists/kernels (name, the glob its triple matches, the system word its parts
+are built with or -, what uname -s says), read by scripts/kernels.sh. The ones with a system word are the kernels of the fat
+libc, in the order of its table; src/mice/internal/kernels.h (MICE_KERNELS, MICE_FIRST_KERNEL) is made by "scripts/kernels.sh
+header" and libc.sh fails when the committed copy differs. A triple of no listed kernel is an error in config.sh.
+
+Programs for some kernels. pmusl-cc --kernels=a,b makes the fat program for the kernels named: it still picks its kernel as it
+runs, but a call one of them has no backend for does not link. parts.sh makes DIR/lacks.KERNEL.a, one object for each call
+the kernel lacks, which defines the call and asks for the undefined __mice_not_on_KERNEL_CALL, and the wrapper puts the archives of
+the listed kernels before built.a. Without the option every kernel is the list and such a call fails as it runs
+(__mice_absent). pmusl-cc --kernel=NAME is the program of one kernel, with no kernel picked as it runs.
+
+The headers of a kernel are the package of its name, each its own directory of lib/include/kernel-specific: linux-headers and
+freebsd-headers. A target has those of its own kernel, and a port that needs the other's names them, in its recipe's
+KERNEL_SPECIFIC and its appma dependencies. The wrapper's word for each is the directory's name, and all is every directory but
+the headers of the other kernel.
+- What a program asks of the fat libc that each kernel does its own way is a function of the backend and one body (src/mice). mq_notify with a
+  function to run is one thread and one handshake (src/mice/mq/mq_notify.c); a backend registers it (mq_arm), waits for the message (mq_await)
+  and drops it (mq_drop): Linux reads a netlink socket that says of itself when the registration is gone, FreeBSD waits for SIGTIMER and keeps
+  the list of waiters to wake. A negative clock id is the clock of processor time of a process or thread, which both kernels make negative,
+  so it is handed to the kernel as it is and the other clocks are MICE numbers.
+
+
+THE COMPILER WRAPPER
+
+pmusl owns one wrapper of compilers, tools/wrapper.in, which replaced musl-gcc, musl-clang, ld.musl-clang and the fat cc.sh. Its name is
+one line, scripts/lists/wrapper-name (pmusl-cc here), read by the build, by libc.sh and by MICE's ccwrap package. It takes the compiler to drive
+as --cc=COMPILER (the conf says which one built the libc when it is not said: CC is never read, since the wrapper is what CC is
+set to) and it knows everything that is the libc's: the include directories and the arguments of the compiler that keep a host's own
+libc out (-nostdlibinc, or -nostdinc and the headers of gcc), the start files, -lc, the arithmetic of the compiler (RTLIB of the conf, or
+--rtlib=FILE of a toolchain that knows where its own is), the loader of a program that is not static, which kernel's headers are seen, and
+the parts. It compiles and links as the libc is made for, with -nostartfiles and -nodefaultlibs and the files named, so that a driver that
+looks for another libc (the freebsd one asks for crtbegin) is never asked. It works on any host: a Linux with glibc, FreeBSD or MICE.
+
+What of one kernel a program is built with are the words of --kernel-specific=WORDS (MICE_KERNEL_SPECIFIC when it is not said, which
+libdmake sets from a recipe's KERNEL_SPECIFIC; all when neither is; --part=NAME adds a word), as docs/PORTABILITY.txt says: kernel-macro (without it
+the macro of every kernel is undefined, from scripts/lists/kernels), the name of a directory of kernel-specific (its headers are seen, its
+library linked and what lib/libNAME.needs names after it), none, and all, which is kernel-macro and every directory but the headers of
+the other kernels (HEADERS of the conf is the one of its own, which the system gives to the build as KERNEL_HEADERS) and the parts of other
+kernels (KERNELS of the conf, from scripts/lists/kernels, that are not its KERNEL). Without kernel-macro a source that is a backend
+still has the macro of the kernel it is built for and its headers: a name ending in _KERNEL or _KERNEL_ARCH (KERNEL and ARCH of the
+conf), or one of --kernel-files=NAMES (MICE_KERNEL_FILES). A static program takes crt1.o, a static one that is
+position independent (-static-pie, or -static with -pie, which gcc drops from a static link) takes rcrt1.o and is given -static -fPIE
+-Wl,-pie,--no-dynamic-linker,-z,text in the place of what was said, since the driver of FreeBSD does not know -static-pie and
+links the parts as shared; a program that is not static takes the loader and Scrt1.o with -pie (and -fPIE, which -pie alone does
+not make a compiler do that is not position independent by default), -shared takes no start file but crti.o and crtn.o. libc.a, the
+libraries of the parts (libhub.a and the rest) and the fat built.a are made of position independent code (-fPIC, as libc.so is, which
+config.sh adds when the compiler is not position independent by default and which the other kind of compiler does by itself in pic/):
+they go into shared objects and programs that are position independent alike, and tests/pic.sh links each whole into a shared object
+with -z text, which fails on any text relocation. Both kernels run a static PIE, with the load address different on each run.
+
+The fat libc links static programs only, and a static PIE is made the same way, whichever of -static-pie, -static -pie or -pie says
+it (-no-pie takes it back): the sources are compiled with -fPIE, the start file is lib/rcrt1.o (kernel/NAME/lib/rcrt1.o for --kernel),
+which relocates the program with the code of musl's rcrt1 after the entry that picks the kernel (it is the same entry as crt1.o: the
+first register says how the program was entered, and the address of the arguments reaches the relocation as the stack pointer does),
+and the linker is told -pie --no-dynamic-linker -z text. The rows of the stubs of the parts (a table of the addresses of each kernel's
+body of a call) are in .data.rel.ro and not .rodata, so that the relocation sets them. tests/pie.sh builds tests/pie.c this way and
+checks the file is type DYN with no loader and no text relocation; run on amd64 and arm64 of Linux (arm64 under qemu-user) and of
+FreeBSD, each run is at another address and pointers to data and to code are set.
+
+The mark of the loader. FreeBSD's kernel runs no ELF file that is not marked for it (its OSABI field, or a note): an unmarked one is
+read as a shell script and fails with a syntax error. Linux reads no mark. So the fat program, which runs on both, is marked, and
+the mark is a fact of the kernel: scripts/lists/kernels has a BRAND column (fbsd for FreeBSD, - for a kernel that wants none), libc.sh
+writes BRANDS="KERNEL=BRAND ..." and the emulation of the machine (elf_x86_64, aarch64elf) in the conf, and the wrapper adds
+_BRAND to the emulation (lld's way of setting the field) for the kernels the program is for: all of them, those of --kernels, or
+the one of --kernel. Kernels that want different marks cannot share a file, which has one, and the wrapper says so; a program
+for Linux alone is not marked.
+
+Where it is comes from one file that the build writes where it installs it, lib/NAME/conf (a shell file: MODE, CC, RTLIB, the
+directories, the loader, the kernels, the words that are the default), and from where the wrapper is run: a root that is not at / is the one
+whose bin it is in, so a stage root can be moved, and every path of the conf is the path on the system it is installed in, with the root
+put before it. The loader is the one exception: it is where the program will run. Edit the conf to change what it does, or build with another
+CC, KERNEL_HEADERS or prefix. The same wrapper is the fat libc's compiler (MODE=fat in DIR/conf, written by libc.sh, where DIR/NAME is
+its copy): --kernel and --kernels are its own, it compiles each source with the compiler and links with the linker of the conf, the libc being
+built.a and the standard libraries the names of it. tests/wrapper_test.sh runs the wrapper against a root made on the spot with a compiler that
+only prints how it was run, for both modes.
+
+MICE's ccwrap calls it with the compiler it chose and the rtlib of that toolchain, for a target of musl, and adds what a system makes of
+every program (-static, the sections that the linker collects, the toolchain's C++ runtime, its own linker). A libc being built is built with
+CCWRAP_NOLIBC=1, which is what the recipe of pmusl says.
+
+WARNINGS
+--------
+
+Call sites warn through -Wdeprecated-declarations (on by default). The point is to prefer the metal path and a tagged
+file (docs/PORTABILITY.txt, rule 1 and 12). There is no runtime "is this emulated?" bit.
+
+Three kinds, named in the message:
+
+  pmusl non-portable:     one kernel only (Linux or FreeBSD)
+  pmusl non-POSIX:        not in POSIX/ISO, even when native here
+  pmusl emulated:         shape of another OS; prefer the real call (SHM_ANON, kqueue, ...)
+
+A Linux-shaped wrapper on FreeBSD and a BSD-shaped wrapper on Linux both get "emulated". A native Linux or FreeBSD
+extension that is not POSIX gets "non-portable, non-POSIX" (one attribute: gcc keeps only one deprecated per
+declaration). Macros:
+
+  __pmusl_nonportable("...")
+  __pmusl_nonposix("...")
+  __pmusl_emulated("...")
+  __pmusl_nonportable_nonposix("...")
+
+  __pmusl_linux_api("hint")   on Linux: non-portable, non-POSIX; on FreeBSD: emulated; on MICE fat: not a MICE
+                              interface. On the public linux-api decls (memfd_create, epoll, eventfd, signalfd,
+                              inotify, timerfd, mount, sendfile, xattr, prctl, clone, splice, mremap, sysinfo, ...).
+  __pmusl_bsd_api("hint")     on FreeBSD: non-portable, non-POSIX; on Linux: emulated. On FreeBSD extension decls
+                              in bits/*_extensions.h (shm_rename, minherit, getpagesizes, rfork, chflags, ...).
+
+A tagged backend that means to call one silences -Wdeprecated-declarations for that file. _PMUSL_NO_WARN before the
+headers turns the attributes into nothing, for a port that cannot be fixed yet.
+
+The Linux API on FreeBSD, by mlibc's method: one public interface, the same on every kernel, and under it a file of each
+kernel that makes it of what that kernel has.
+- The constants of an API (MS_*, RB_*, FALLOC_FL_*, SPLICE_F_*, STATX_*, the options of ptrace and signalfd) are in the
+  public header, once. A kernel's own numbers are never in a public header: they are generated into an internal header
+  under names that cannot meet the public ones (KERN_MNT_RDONLY), and only the file that translates includes them.
+- A call whose structure differs is the kernel's own on that kernel when it has one for the same thing (stat, dirent,
+  statfs, timex), so a program for FreeBSD sees FreeBSD's. A record that is Linux's alone (struct statx, user_regs_struct,
+  file_handle) is the same on both and converted.
+- A mapping, what the kernel lacks made of what it has when that is the same thing to the caller: epoll and signalfd (and
+  read() of it) over kqueue and sigtimedwait; eventfd, inotify and timerfd over the kernel's descriptors; sysinfo over
+  sysctl; memfd_create over shm_open2; fallocate; prctl and personality over procctl; klogctl over the message buffer;
+  xattr over extattr; mount over nmount (a bind is nullfs); reboot; swapon; prlimit over the tree of sysctl; sendfile (a
+  copy through the libc for what is not a socket); splice and vmsplice (a copy, one end a pipe); name_to_handle_at over
+  getfhat; arch_prctl over sysarch; ioperm and iopl over the ports of the machine; ptrace (requests, amd64 registers, user
+  area, siginfo); statx over fstatat and the birth time; mremap for the allocators (a copy to the new place);
+  quotactl (the mount point from the kernel's mounts, its commands, blocks of the device where Linux counts kilobytes,
+  grace times in the record of id 0); semtimedop (the kernel has no wait with a time, so it tries without waiting and
+  naps, doubling up to two milliseconds and never past the time, until done, timed out (EAGAIN) or interrupted (EINTR)).
+- What it cannot make is answered per request, as Linux answers a request it does not have: ptrace SEIZE, the options and
+  events of PTRACE_SETOPTIONS, the sets of registers by kind and the debug registers are EIO or EINVAL; a mount that
+  moves, shares or binds a tree, the lazy unmount, the priority of a swap device, the CAD switch of a console that has
+  none, and the clocks other than the wall for clock_adjtime are EINVAL or EOPNOTSUPP.
+- What has no counterpart is not defined on FreeBSD, so a program that uses it does not link, which is what a feature
+  test is for: fanotify, unshare and setns, pivot_root, capget and capset, setfsuid and setfsgid, clone, tee, init_module
+  and delete_module, process_vm_readv and writev, remap_file_pages and the public mremap. Their headers are tagged linux
+  (sys/fanotify.h, sys/vt.h, sys/kd.h, sys/fsuid.h, sys/procfs.h, sys/reg.h) and absent there.
+- Differences that cannot be closed from the libc: the descriptor of epoll is a queue that a fork does not give the child
+  (as on Linux); EPOLLPRI and EPOLLEXCLUSIVE are accepted and not reported; a signalfd is read by read() only, not by the
+  calls that take a descriptor from outside the libc; the remount of a tmpfs that was given options is refused by the
+  kernel; name_to_handle_at needs the privilege of getfhat. The kernel's sigqueue gives SI_QUEUE alone, so the signal of
+  an aio request to the program itself is asked of lio_listio with no request, which says SI_ASYNCIO.
+
+With musl on both kernels MICE's userland is built against one libc: /etc/passwd and /etc/shadow are read as on Linux (no
+pwd.db, no pwd_mkdb), and ports patched for musl need no second round for FreeBSD's.
+
+ARMALLOC
+--------
+
+Argentino Roca malloc, MICE's own: src/malloc/armalloc in nein-ar/pmusl (private), chosen by ninqu -DMALLOC=armalloc, and
+the use flag armalloc of the pmusl port (on by default). From rpmalloc, mimalloc and mallocng, maybe a mix:
+portable, orthogonal, DRY, performant, secure, and able to work on constrained machines. The bar is to beat mimalloc v3
+and rpmalloc, with rpmalloc's size as the line budget.
+
+What each is for: mallocng keeps little memory and stops a corrupted heap; mimalloc has pages with their own free lists
+so most calls take no lock; rpmalloc is small, a heap per thread, freeing from another thread through one atomic list.
+mallocng with per-thread caches was tried and is 1.5 to 3 times faster under threads and still 25 to 60 times behind: its
+one lock and 32-slot groups cap it.
+
+Design:
+- Segments of 4 MiB aligned to their size, cut in spans of 64 KiB holding one size. What is known of a span is at the
+  start of its segment, behind a span no one can touch.
+- A span belongs to a thread, which takes and gives back slots without a lock or an atomic. Another thread marks the slot
+  in a second bitmap and queues the span for its owner. A heap outlives its thread and the next thread takes it.
+- Above 16 KiB each allocation is its own mapping, a few of which are kept. A large mapping grows or shrinks with mremap
+  so the pages stay faulted in (malloc-large: 427 thousand faults down to 84 thousand; a buffer grown by realloc takes a
+  third of the time).
+- Always checked: a pointer that is not the start of a slot in use, a slot given back twice, the byte past the size
+  asked for, the byte before the start, a freed slot written before it is handed out again.
+- Layout by who touches what: a segment starts with the word every free checks, alone in its lines; then one line a
+  span with all a malloc or a free reads, with the owner's written fields on a line of their own (xmalloc 0.63 to 0.46);
+  then the marks of other threads, then the slot tables, dense. What one thread writes and another reads is 128 bytes
+  apart, since processors fetch lines in pairs (sharing them cost a third of the throughput on eight threads). Free slots
+  of a span are a list threaded through its table, outside the heap, and slots never used join it a page at a time.
+  Partial spans are taken oldest first, as Go's green tea collector queues its spans.
+- From mimalloc's fast path, at no cost to what is caught: the span found from the size with no class between, a full
+  span marked in its owner word so a local free makes one test, and a count of slots out to see an empty span.
+- Constrained is the same code with its sizes set at build time, not a second allocator.
+
+Measured (scripts/alloc-bench.sh: mimalloc-bench 7905444, mimalloc v3 dfa50c3, rpmalloc b4dce42, static against musl
+7813e911, 8 threads, x86_64, one run each; large figures move by a tenth between runs because huge pages fail, so compare
+within a run; secure is mimalloc with MI_SECURE=4). Seconds and peak memory; rtime lower is better, ops higher.
+
+                     armalloc            mimalloc            secure              rpmalloc
+cfrac                4.95 s    0.9 MB    4.46 s    1.1 MB    5.68 s    3.5 MB    4.36 s    2.0 MB
+espresso             3.96 s      3 MB    3.70 s      7 MB    4.36 s      7 MB    3.68 s     24 MB
+alloc-test           3.43 s     16 MB    3.36 s     19 MB    4.78 s     13 MB    3.38 s     82 MB
+mstress              0.79 s    139 MB    0.64 s    193 MB    0.74 s    218 MB    0.71 s    398 MB
+glibc-simple         1.57 s    0.4 MB    1.16 s    0.4 MB    2.38 s    0.6 MB    1.07 s    6.0 MB
+malloc-large         1.17 s    560 MB    1.13 s    606 MB    1.20 s    606 MB    1.19 s    488 MB
+larson, rtime          9.0      69 MB    10.7       65 MB    16.6       57 MB     3.9      102 MB
+xmalloc, rtime        0.73      29 MB    0.50       65 MB    1.02       12 MB    0.23       80 MB
+glibc-thread, ops    680 M       9 MB    920 M      27 MB    381 M      17 MB    858 M      80 MB
+rptest, ops/cpu s    1.84 M     34 MB    2.19 M     54 MB    1.78 M     41 MB    2.58 M    165 MB
+after a spike, 1 block in 16 kept   110 MB             116 MB             114 MB             109 MB
+the same, all freed                  14 MB             116 MB             114 MB              42 MB
+corruption stopped, of 111           64                 21                 24                  22
+
+mallocng on the same suite stops 72 of 111 (nine of those are faults of freed memory it unmaps, not checks), keeps a
+tenth to a hundredth of the memory on the small programs, and is 25 to 125 times slower where several threads allocate
+(alloc-test 165 s, larson 284, glibc-thread 7.4 M ops).
+
+What the checks cost, from variants of the fork with one check class removed each, every one through the gate: the guard
+bytes are the only part that costs, and only in threaded runs (larson 8.9 with them, 5.5 without), since p[n] and the
+last byte of a slot are two more lines a malloc and a free touch. The poison and the table check cost nothing
+measurable. In glibc-simple the checks are not the gap (1.52 s with, 1.56 s without, rpmalloc 1.07 s): the shape of malloc
+and free is. The read of the last byte of the slot below on each free (check_below) was removed, since that line is
+another thread's: an underflow is still seen when the slot below is given back.
+
+Tried and not kept, as they moved nothing beyond noise or were worse: prefetch of the next slot or of the block at free;
+the freeing thread gathering the slots it gives back into one atomic mark; marks of neighbouring slots on different
+lines; the free list kept in the slots as rpmalloc has it (23.0 G instructions, no faster). Cosmopolitan's malloc (dlmalloc
+with per-CPU lists in a restartable sequence) needs a kernel feature musl does not register and a runtime of its own, so
+it was read and not run. A per-CPU cache of the small classes would be a tagged backend (percpu_linux.c, percpu_other.c)
+and is not built until a program is found whose numbers it would change: the one it is for runs more threads than CPUs,
+which the suite does not. What is left in xmalloc (0.63 with the checks, 0.48 without, rpmalloc 0.22) is the remote free
+(one fetch_add on a mark word for each block) and the drain; a list of freed blocks on the span, pushed by compare and
+swap and taken whole by the owner, is the design to try, keeping the double-free test only if the list is checked as the
+owner reads it.
+
+heapcheck (cmd/dev/heapcheck) fails mallocng only on write after free. Its handoff case finds a lost or doubled slot
+between threads: one round does a little over half the time, so it runs six.
+
+WHAT THE BSDS HAVE THAT A PROGRAM ASKS FOR
+------------------------------------------
+
+The functions of the BSD libcs that need no kernel are in libc.a for every kernel, declared where the BSDs declare them
+and only when _BSD_SOURCE or _GNU_SOURCE is on, as musl does for strlcpy and reallocarray: strtonum, reallocf,
+recallocarray, freezero, timingsafe_bcmp, timingsafe_memcmp, arc4random, arc4random_buf, arc4random_uniform, getprogname,
+setprogname, closefrom, heapsort, mergesort, radixsort, sradixsort, strmode, and the calls of <uuid.h> (struct uuid is in
+<sys/uuid.h>, which the kernel's own header of that name gives way to). The ANSI and POSIX surface is the same as
+upstream musl; these are only extensions behind the same feature macros. What differs from FreeBSD's libc, on purpose:
+- arc4random keeps no state: every call asks the kernel (getentropy), so a child of fork and each thread need no reseed.
+  The program ends if the kernel cannot answer.
+- uuid_create makes a random uuid of the fourth version, not the first, which carries the address of the machine and
+  the time. uuid_from_string takes the form and no other (FreeBSD's takes a last digit that is not hex); uuid_hash
+  folds the bytes, where FreeBSD's returns 0.
+- strtonum leaves errno as it was when it reads a number.
+- setproctitle and getpeereid have a backend for each kernel (the FreeBSD one asks the kernel for the title and the
+  credentials of the peer, the Linux one writes the title over the arguments and the environment, which it first
+  moves, and reads SO_PEERCRED). setproctitle(NULL) gives back the whole of the arguments.
+- freezero is not in FreeBSD 15.1's libc, and is here.
+
+Not in pmusl, because they are other libraries and not libc: acl(3), mac(3), libutil (humanize_number, expand_number,
+fparseln). A port that needs those links its own library; pmusl does not grow a second library inside libc.
+
+BSD libc extensions under _BSD_SOURCE or _GNU_SOURCE, the same way musl already exposes strlcpy and reallocarray, and
+no weaker ANSI/POSIX surface than upstream: heapsort, mergesort, radixsort, strmode. strtofflags and fflagstostr are
+FreeBSD interfaces (fbsd-interfaces), with the usual warnings when used off that metal.
+
+Of FreeBSD's own calls (fbsd-interfaces): elf_aux_info answers as FreeBSD's does, key by key, and for the keys it has;
+getpagesizes; the keys and bases of x86 (x86_pkru_*, amd64_get_fsbase and the others: the keys were compared on a
+machine that has none, so only their errors were); thr_new, thr_create and thr_exit as the kernel's own calls, with
+nothing of the libc's thread made; rfork_thread and pdrfork_thread, whose child shares the memory and must not call a
+function that has state. getcontext, setcontext, swapcontext and makecontext are there on amd64 and arm64, each with its own (src/fbsd/process: the kernel's calls and a trampoline;
+makecontext of another machine refuses until it has one). The libc of Linux and the fat libc have one code, the same on both kernels
+(src/common/process/getcontext_MACHINE.S, makecontext_MACHINE.c, named for getcontext and makecontext so that FreeBSD's of the same names
+take its place; where the registers and the mask are in a ucontext_t is context_os.h of each, which makecontext checks): a context of MICE is the registers the language keeps, those that carry the arguments (six on amd64,
+eight on arm64, whole words), the control words of the floating point unit and the mask of signals, in the room mcontext_t gives; a made
+context that returns goes to uc_link, or ends the program with 0. What is still not there: elf_aux_info keys that only other
+machines have, and the calls that only FreeBSD's own libc uses between its parts.
+
+POSIX facilities: sem_*, aio_* and the part of mq_* and timer_* above the kernel are pmusl's, the same code on every
+kernel; the kernel supplies the queue (kmq_*) and the timer (ktimer_*). FreeBSD has the queues in a module (mqueuefs):
+without it mq_open and mq_unlink fail with ENOSYS, where FreeBSD's own libc is ended by SIGSYS. What is not in the
+FreeBSD termios: TAB1 and TAB2, whose bits its mask for tab delay (one bit) cannot hold; the other delay names are there,
+with bits the kernel keeps and does not read.
+
+Paths: the libc types no path of the file system outside src/common/internal/libc_paths.h. A directory is a DIR_ name and a
+file of the standards a PATH_ name made of one, so moving /etc or /dev is a line there (or -DDIR_ETC=... to the build), and a
+program of ours that names one asks for the macro, never the string. /proc is read where it is neither slower nor less steady
+than another call (the table of mounts, the name of a thread, the descriptors); what has a call of its own uses the call.
+
+Headers of FreeBSD's interfaces: a call that is imitated over another kernel is declared by the header FreeBSD names it in, or
+it cannot be used. sys/event.h, cpuset.h, procdesc.h, procctl.h, extattr.h, rtprio.h, sysctl.h (and the bitset, cpuset and
+priority headers they include) are made by scripts/fbsd-headers.sh KERNEL INC NOUN... from the headers FreeBSD installs: the
+kernel's own parts are dropped, the types are the standard ones, and what a kernel has no code for is named in
+scripts/lists/fbsd-headers and is not declared. The bits/*_extensions.h of a kernel with FreeBSD's calls over its own (wait6,
+bindat, rfork, minherit and the rest) are made by scripts/ext-headers.sh KERNEL from FreeBSD's, keeping a call only where a
+file of src/KERNEL/fbsd-api or src/common/fbsd-api defines it. tests/declared.sh is the gate: nothing is declared with no
+code behind it. The numbers an imitation reads are the libc's own where the libc has them (idtype_t of sys/wait.h, the W flags
+and siginfo_t), since that is what a program here is built with; FreeBSD's numbers are only the ones no header of this libc has
+(the flags of rfork, the commands of procctl).

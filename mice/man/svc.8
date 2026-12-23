@@ -1,0 +1,63 @@
+.Dd December 7, 2026
+.Dt SVC 8
+.Os
+.Sh NAME
+.Nm svc
+.Nd control the services of serva
+.Sh SYNOPSIS
+.Nm
+.Op Fl udexrkts
+.Op Fl a
+.Op Ar service ...
+.Sh DESCRIPTION
+.Nm
+asks
+.Xr serva 8
+on
+.Pa /run/serva.sock
+to act on each
+.Ar service
+in turn.
+A service is named by its name, the first match in any stage, or by
+.Ar stage Ns / Ns Ar name .
+.Pp
+One of these actions is given:
+.Bl -tag -width Ds
+.It Fl u
+Bring the service up.
+.It Fl d
+Bring it down.
+.It Fl r
+Restart it.
+.It Fl e
+Enable it at boot: remove its
+.Pa down
+file.
+.It Fl x
+Disable it at boot: make its
+.Pa down
+file.
+.It Fl k
+Send it
+.Dv SIGKILL .
+.It Fl t
+Send it
+.Dv SIGTERM .
+.It Fl s
+Show its status.
+.El
+.Pp
+.Fl a
+acts on every service, with
+.Fl u ,
+.Fl d ,
+.Fl e
+or
+.Fl x .
+.Sh EXIT STATUS
+It exits 0 on success, 1 if a request fails or
+.Xr serva 8
+answers with an error, and 2 if closing standard output fails.
+.Sh SEE ALSO
+.Xr origo 8 ,
+.Xr serva 8

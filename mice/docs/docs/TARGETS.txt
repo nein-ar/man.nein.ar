@@ -1,0 +1,231 @@
+=== SYSTEMS, KERNELS, FLAGS, LAYERS, CROSS BUILDING
+===================================================
+
+The design of systems, kernels, flags, layers and cross building, for whoever changes dtr, spc, libpkg or a system
+definition. T2's idea (software, kernel and machine are chosen apart), none of its code. "Where it stands" says what is
+built; what is open is in docs/TODO.txt.
+
+WHAT THE DESIGN ANSWERS
+-----------------------
+
+- A build sees every package of its root, so a configure script may link what no appma names.
+- glfw's gl flag depends on "/mesa", which says nothing about mesa having its own gl flag.
+- A flag's deps are merged by dtr as it builds. spc and libpkg/graph.c do not see them.
+- What a port is on one kernel, or in a tree added over this one, was said by a block in its appma, or by copying a
+  whole port over it (LAYERS).
+- Cross building is not possible: dtr puts the target root's bin in PATH, no build system in libdmake is told it is
+  crossing, and build tools and libraries go into one root.
+
+ONE SYSTEM ON EVERY KERNEL
+--------------------------
+
+Userland and experience match across MICE and its variants. The same
+system definition gives the same commands, paths, configuration files, services and installer
+on every kernel and architecture. A difference is a backend behind a contract, never something
+the user meets. What a kernel cannot do is said, by the command that cannot do it.
+
+- One libc, musl (docs/LIBC.txt).
+- A layer replaces a file only where the kernel differs. rc.boot is one script with the kernel's
+  steps in a file it sources, not two scripts that drift apart.
+- Checked on the images: one system on two kernels lists the same commands and services. What
+  differs is written in one file, with its reason, and the check fails on anything else.
+
+The FreeBSD disk meets most of this: musl, git, doas, mount and sysctl. It lacks su and passwd (docs/PORTABILITY.txt,
+"Where each kernel stands").
+
+PACKAGES SAY WHAT THEY ARE
+--------------------------
+
+A flag name means one thing in every port: gl is OpenGL wherever it appears.
+
+What a package was built with is a fact about that package, so it lives in the package and in
+the package database (/var/pkg/spc/installed.db), never in /etc. Each says its flags, on and
+off ("gl -docs"), and the facts it was built from:
+
+    triple: x86_64-pc-linux-musl
+    libc: musl
+    input: <hash of recipe, files, flags and kernel>
+    with: /libz 1.3-1 <its input hash> <its flags>
+    with: .shinobi 8-1 <its input hash>
+
+spc info shows them, so two packages of one name that differ can be told apart by what differs.
+The flags for a build, later wins: the flag's default, what the installed package records, the
+system definition, --use. An upgrade therefore builds what was built.
+
+A package's hash is of everything it is built from: its recipe, files and flags, libdmake, the
+kernel's vars and base (what makes its disk is no input), and the same hash of everything it links ("/name") or runs while building
+(".name"), the base set of kernel/NAME/base among them, as Nix does it. One name is one set of
+inputs. A change under a package renames it, dtr upgrade builds what no longer matches, and
+building on a dependency installed from other inputs is refused. The price is rebuilding: a new
+musl rebuilds everything, which is true of it anyway.
+
+WHAT AN ARCHIVE IS FOR, AND THE REPOSITORY
+------------------------------------------
+
+An archive says its target, a readable triple, in its name, its manifest and its stanza. There are three kinds, and
+libpkg/target.c tells them apart (target_kind):
+
+    native   a triple of a kernel of the registry (kernel/*/vars): x86_64-pc-linux-musl, x86_64-unknown-freebsd15.1
+    fat      the machine and the kernel word mice: x86_64-unknown-mice. one archive for every kernel of the machine;
+             it may hold dynamic programs later, so nothing takes fat to mean static
+    data     the word all: a package with no program in it, one archive for every machine
+
+A triple naming no kernel of the registry is an error wherever it is read: --target, an archive's name, a stanza. A root
+is native alone: --target x86_64-unknown-mice is refused.
+
+A repository holds one directory for each target, so a mirror takes the directories it wants, each with its own MANIFEST
+(and MANIFEST.sig), meta/ and icons/:
+
+    REPO/x86_64-unknown-linux-musl/     native archives
+    REPO/x86_64-unknown-freebsd15.1/
+    REPO/x86_64-unknown-mice/           fat archives
+    REPO/all/                           data archives
+
+The name of an archive is NAME+VERSION-RELEASE@TARGET-DIGEST.spc.tzst (the @ is where the target begins: a version and a
+triple both hold dashes). A stanza of the MANIFEST says name, version, release, target, use (the flags it was built with,
+as the archive's manifest says them), archive, archive-hash, size, description, deps, provides. The index of libpkg
+keeps one archive for each (name, target, use), the newest, so two targets or two flag sets of one name never replace each
+other. The index of a root shows one for each name:
+
+    1. the archive of the root's own triple, then
+    2. the fat archive of its machine, then
+    3. an archive for all; an archive of any other target is not offered.
+
+Among archives of one name and one target the newest wins, and of two flag sets the first read; asking for a flag set
+is not done yet. An archive with no target, in its name or its stanza, is left out and said: no kind of archive fits
+every root. spc install refuses an archive of a target the root does not take, the same three. A root records its
+triple in /var/pkg/spc/target at its first install, and a later spc on it is of that target, unless --target names
+another, which is refused. spc target prints the three targets of a root, one a line, which scripts/check-store.sh and
+pick-store.sh read, so one kernel's archive never satisfies another's check.
+
+A port is an archive for all when its recipe says ARCHIVE=all, and only then: no ELF in it is not enough, since the
+headers and the filesystem differ by kernel. Its digest takes its recipe, files, sources, flags and libdmake, and
+nothing of the kernel, the target, the base or what it runs to build (zic for tzdata), so that every machine makes the
+same name. A change of such a tool that changes the output is said by a new RELEASE. dtr refuses an ELF in it.
+
+The target id (t- and eight bytes of blake3) is not what an archive is told by. It stays the hash of triple and libc that
+dtr puts into the input digest and names its build directories by, and an archive's manifest keeps it as the id of what
+built it, so the digests did not change when the names did. A data archive is for every machine only if its bytes are the
+same whichever kernel built it; the digest holds the kernel's vars and base, so a data package that differs by kernel
+(filesystem) would make an archive for all of each, which the index cannot tell apart. dtr therefore names what it builds by
+its own target, and the fat and data archives are made by hand until a build says its package is the same on every kernel.
+
+SYSTEMS
+-------
+
+A system is a directory with one file,
+system, written in the grammar of docs/DECL.txt, and optionally files/ and ports/ (a layer).
+What a kernel needs for any system is kernel/NAME/system, included without being asked for.
+
+libpkg reads it, so dtr, spc, the image scripts and sysinst agree on what a system is.
+"spc system NAME" prints it resolved, each statement with the system it came from. A root
+records the resolved system it was made from in /var/pkg/spc/system, and spc can then say how
+the root has drifted from it. T2 calls these targets; the name here is system, as --target
+already means the machine. selfhost.sh takes one as SYSTEM and image.sh as its first argument (docs/BUILDING.txt).
+
+A system runs on a machine (arch, kernel, libc), which stays dtr's --target TRIPLE.
+
+FREEZING
+--------
+
+Pin not only sources and dependencies but the build steps and every
+decision libdmake makes, so that nothing changes under a port.
+
+libdmake looks at the source and decides: which build system, which configure flags (by reading
+its --help), samu or ninja, which environment. Each build style writes what it decided as shell
+commands and one runner runs them (_steps in libdmake.sh). Every package records its sources by
+content and those commands, shown by "info" under "built from".
+
+    dtr freeze PORT writes two files in ports/CAT/PORT from the installed, current build, and
+    dtr thaw PORT removes them.
+
+        frozen (declarations, as appma)           frozen.sh (the commands, as run)
+        frozen libevent                           part_1() { # configure
+        deps {                                        export CC=cc
+            build {                                   ./configure --prefix=/ \
+                samurai = 9ae5...                         --disable-shared
+            }                                     }
+        }
+        source."libevent.tar.gz".sha256 = 92e6...
+
+A frozen port runs its commands: libdmake.sh is then no input of its hash, the two files are.
+A source or dependency that differs is an error naming it. $PKG, $SRC, $PREFIX and $NPROC
+stay open. The commands are shell and not declarations: the grammar has no text of many
+lines, and quoting a script into it would hide what a person comes to read.
+
+A recipe's own build() is not recorded, it is the recipe's text and in the hash already: only
+the build styles it calls are. libdmake's last passes (strip, locales, hooks) are not pinned.
+Sources of ports that are not frozen are still not checked.
+
+LAYERS
+------
+
+A layer is a directory that may hold CAT/PORT/ with any of:
+
+    ndmake.sh   replaces the recipe
+    appma       replaces the port's appma
+    deps        in appma's grammar: its deps take the place of the appma's
+    vars        sourced after the recipe, to change what it set. those of all layers add up, lowest first
+    files/      a file here is taken instead of the port's file of that name, and so is any other file
+    use/        more flags, each a layer of the one port: use/FLAG/appma and vars
+
+Layers are looked up, never copied over the tree. Lowest first:
+
+    ports/                  the tree
+    overlays, in the order ports/overlay lists them
+    kernel/KERNEL/ports/
+
+Each file comes from the highest layer that has it. A port only the tree holds is used where it is. One that other
+layers hold too is put together in dtr's cache (layers/KERNEL/ports/CAT/PORT) for the run, with pkgtools linked beside
+it, so a recipe and libdmake know nothing of layers. The hash is of what was found, so a layer a port does not use
+costs no rebuild. "dtr info PORT" says which layer each file came from.
+
+Why per kernel a layer and not a port of another name: a package is one name on every kernel, and what a system, a
+dependency or a script says of it holds on all of them. kernel/fbsd/ports/develop/llvm is the case: the same llvm, out
+of the release's base.txz until the tree's builds there.
+
+CROSS BUILDING
+--------------
+
+The dependency marks already say what is needed:
+
+    .name   run while building: a package of the BUILD machine, installed in the build root
+    /name   linked in: a package of the TARGET, installed in the sysroot
+    >name   needed when it runs: installed in the final root alone
+
+Native building is the case where the two roots are one, so there is one path through the code.
+363 lines are ".name" and 246 "/name"; some are marked by habit, and crossing will find them.
+
+- One toolchain. llvm crosses by itself: ccwrap takes --target and --sysroot from the target,
+  and compiler-rt, libc++ and libunwind are target packages. No cross toolchain stage.
+- A recipe is told CC (for the target) and BUILD_CC (for what it runs while building).
+- libdmake says it once for each build system: configure --build and --host, a cmake toolchain
+  file, a muon cross file, CC and HOSTCC for make.
+- PATH holds the build root alone. pkg-config looks in the sysroot alone.
+- A recipe that runs what it built is fixed to build that tool with BUILD_CC. qemu-user is not
+  part of the default path.
+- Archives are keyed by target, a triple (WHAT AN ARCHIVE IS FOR).
+
+The first proof is Linux building the FreeBSD disk: same architecture, another kernel and libc,
+and it ends the need for a FreeBSD build machine (pwd_mkdb, makefs and mkimg are what is left).
+The second is arm64, booted in qemu.
+
+WHERE IT STANDS
+---------------
+
+- Packages and their records say their flags and what they were built from. Building an installed package again keeps its
+  flags.
+- A system says the flags of its packages (docs/DECL.txt) and an image is bootstrapped with them: the archive taken is
+  the one of those flags, and dtr install says, when the store has others, which flag it has the other way ("musl: the
+  store has armalloc on, off is asked for") or which dependency a package was built against with other flags.
+- A package's hash holds everything it is built from, dependencies and base included, and dtr upgrade and list --outdated
+  go by it. Tested on a tree of its own (dtr/test.sh).
+- `dtr --sandbox` builds in a tree of the base and the declared dependencies alone ("spc view", hard links, mounted by
+  nac). nac has a Linux backend (namespaces) and a FreeBSD one (jails and nullfs, cmd/nac/nac_fbsd.c), and an _other that
+  says it cannot.
+- Steps and one runner (_steps in libdmake.sh), source hashes in the record, dtr freeze and thaw.
+- systems/ is read by libpkg (system.c).
+- kernel/NAME/ holds vars, base and package lists.
+
+Open, in this order, each checked before the next (docs/TODO.txt, "Systems, layers and cross building"): sandbox as the
+default, flag dependencies, layers, cross building (the FreeBSD disk built on Linux, then arm64).

@@ -1,0 +1,45 @@
+.Dd December 23, 2026
+.Dt DIFF3 1
+.Os aruu
+.Sh NAME
+.Nm diff3
+.Nd three\-way file comparison
+.Sh SYNOPSIS
+.Nm diff3
+.Op Fl 3
+.Op Fl A
+.Op Fl E
+.Op Fl X
+.Op Fl a
+.Op Fl e
+.Op Fl x
+.Ar file1
+.Ar file2
+.Ar file3
+.Sh DESCRIPTION
+.Pp
+.No compare three files line by line and show the differences
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl 3
+.Pp
+.No like \-A but skip overlapping changes
+.It Fl a
+.Pp
+.No treat all files as text
+.It Fl A
+.Pp
+.No emit ed script with all changes including overlaps
+.It Fl e
+.Pp
+.No emit ed script to apply non\-overlapping changes
+.It Fl E
+.Pp
+.No like \-e but include overlap markers
+.It Fl x
+.Pp
+.No emit ed script for overlapping changes only
+.It Fl X
+.Pp
+.No emit ed script for overlapping changes with markers
+.El

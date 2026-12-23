@@ -1,0 +1,35 @@
+.Dd December 23, 2026
+.Dt FILE 1
+.Os aruu
+.Sh NAME
+.Nm file
+.Nd determine file type
+.Sh SYNOPSIS
+.Nm file
+.Op Fl M Ar file
+.Op Fl d
+.Op Fl h
+.Op Fl i
+.Op Fl m Ar file
+.Ar file ...
+.Sh DESCRIPTION
+.Pp
+.No file classifies each file by the file system first (directory, device, fifo, socket, symbolic link, empty) and then by its bytes, with the magic(5) tests of the file(1) databases: a compiled magic.mgc or the text sources. without \-M the default databases are MAGIC from the environment, else a built in list
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl d
+.Pp
+.No apply the default tests, where it appears among \-M and \-m
+.It Fl h
+.Pp
+.No identify a symbolic link itself, not the file it points to
+.It Fl i
+.Pp
+.No dont classify regular files further than regular file
+.It Fl M Ar file
+.Pp
+.No use the tests in file instead of the default tests
+.It Fl m Ar file
+.Pp
+.No use the tests in file before the default tests
+.El

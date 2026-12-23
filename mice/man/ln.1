@@ -1,0 +1,36 @@
+.Dd December 23, 2026
+.Dt LN 1
+.Os aruu
+.Sh NAME
+.Nm ln
+.Nd make links between files
+.Sh SYNOPSIS
+.Nm ln
+.Op Fl L
+.Op Fl P
+.Op Fl f
+.Op Fl n
+.Op Fl s
+.Ar target
+.Op Ar name
+.Sh DESCRIPTION
+.Pp
+.No create hard or symbolic links between files
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f
+.Pp
+.No force creation of links by removing existing destination files
+.It Fl L
+.Pp
+.No specify option flag
+.It Fl P
+.Pp
+.No specify option flag
+.It Fl s
+.Pp
+.No make symbolic links instead of hard links
+.It Fl n
+.Pp
+.No with two arguments, treat name as a file even when it is a symlink to a directory
+.El

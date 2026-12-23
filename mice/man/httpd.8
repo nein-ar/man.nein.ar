@@ -1,0 +1,27 @@
+.Dd December 23, 2026
+.Dt HTTPD 1
+.Os aruu
+.Sh NAME
+.Nm httpd
+.Nd simple http daemon
+.Sh SYNOPSIS
+.Nm httpd
+.Op Fl d Ar str
+.Op Fl e Ar str
+.Op Fl v
+.Ar dir
+.Sh DESCRIPTION
+.Pp
+.No serve static files over http
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl e Ar str
+.Pp
+.No specify expression or pattern
+.It Fl d Ar str
+.Pp
+.No specify directory
+.It Fl v
+.Pp
+.No verbose mode; show progress
+.El

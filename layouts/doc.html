@@ -1,0 +1,14 @@
+{{ define "main" }}<main class="page doc">
+	<nav class="window side" aria-label="documents"><h2>documents</h2><div class="body">
+		{{- range .Data.docs }}
+		<h3>{{ .Name }}</h3>
+		<ul>{{ range .Docs }}<li>{{ if eq .Slug $.Params.slug }}<strong>{{ .Slug }}</strong>{{ else }}<a href="/docs/{{ .Slug }}/">{{ .Slug }}</a>{{ end }}</li>{{ end }}</ul>
+		{{- end }}
+	</div></nav>
+	<article class="window"><h2><span>{{ .Title }}</span><span>{{ .Params.file }}</span></h2><div class="body prose">
+		{{- with .Params.toc }}
+		<details class="fold" open><summary>contents</summary><div class="fold-body"><ul class="names">{{ range . }}<li><a href="{{ .URL }}">{{ .Name }}</a></li>{{ end }}</ul></div></details>
+		{{- end }}
+		{{ .Content }}
+	</div></article>
+</main>{{ end }}

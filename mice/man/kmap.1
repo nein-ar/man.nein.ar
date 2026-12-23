@@ -1,0 +1,39 @@
+.Dd December 23, 2026
+.Dt KMAP 1
+.Os aruu
+.Sh NAME
+.Nm kmap
+.Nd set the keyboard layout of the console, or give it to xkb
+.Sh SYNOPSIS
+.Nm kmap
+.Op Fl d Ar str
+.Op Fl l
+.Op Fl n
+.Op Fl o Ar str
+.Op Fl x
+.Op Fl d Ar dir
+.Op Fl l Op Ar layout
+.Op Fl n
+.Op Fl x Op Fl o Ar options
+.Op Ar layout Op Ar ,layout Op Ar variant Op Ar ,variant
+.Sh DESCRIPTION
+.Pp
+.No kmap loads a kmap layout (see kmap.h: portable text, every layout alpine ships) into the console's keyboard: every console takes it, through the system's own interface (linux's console, wscons, syscons and vt). with no layout it loads what /etc/kmap names ("layout variant"). with \-x it writes the layouts as one xkb keymap instead, a group each, for wayland compositors and x: what wlde's keyboard is made from
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl d Ar str
+.Pp
+.No \-d dir: where the layouts are, /share/kmap when not given
+.It Fl l
+.Pp
+.No list the layouts, or with a layout its variants
+.It Fl n
+.Pp
+.No read the layout and say whether it is good, set nothing
+.It Fl o Ar str
+.Pp
+.No \-o options: xkb options for \-x, comma separated
+.It Fl x
+.Pp
+.No write the layouts as an xkb keymap
+.El

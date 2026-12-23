@@ -1,0 +1,75 @@
+.Dd December 23, 2026
+.Dt FDISK 1
+.Os aruu
+.Sh NAME
+.Nm fdisk
+.Nd partition table manipulator
+.Sh SYNOPSIS
+.Nm fdisk
+.Op Fl a
+.Op Fl b
+.Op Fl c
+.Op Fl d
+.Op Fl e
+.Op Fl g
+.Op Fl l
+.Op Fl m
+.Op Fl n
+.Op Fl p
+.Op Fl s
+.Op Fl t
+.Op Fl l
+.Op Fl p
+.Op Fl g
+.Op Fl m
+.Op Fl s
+.Op Fl a
+.Op Fl d
+.Op Fl n Ar index
+.Op Fl b Ar start
+.Op Fl e Ar end
+.Op Fl t Ar type
+.Op Fl c Ar name
+.Op Ar device
+.Sh DESCRIPTION
+.Pp
+.No fdisk performs partition table operations for MBR, GPT and BSD disklabels
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl l
+.Pp
+.No list partitions of all devices
+.It Fl p
+.Pp
+.No print partition table of specified device
+.It Fl g
+.Pp
+.No initialize disk with GPT
+.It Fl m
+.Pp
+.No initialize disk with MBR
+.It Fl s
+.Pp
+.No initialize disk with BSD disklabel
+.It Fl a
+.Pp
+.No add partition
+.It Fl d
+.Pp
+.No delete partition
+.It Fl n
+.Pp
+.No partition index or letter
+.It Fl b
+.Pp
+.No starting sector LBA, or 0 for right after the last partition already on the disk
+.It Fl e
+.Pp
+.No ending sector LBA, 0 for the disk's last usable sector, or +SIZE (K/M/G/T, e.g. +512M) for a size relative to the start
+.It Fl t
+.Pp
+.No partition type: MBR/BSD hex, or for GPT a gdisk\-style code (ef00, ef02, 8200, 8300) or a full GUID string
+.It Fl c
+.Pp
+.No GPT partition name, ignored for MBR/BSD
+.El

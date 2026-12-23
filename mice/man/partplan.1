@@ -1,0 +1,45 @@
+.Dd December 23, 2026
+.Dt PARTPLAN 1
+.Os aruu
+.Sh NAME
+.Nm partplan
+.Nd a disk's layout as a plan, made, checked and applied
+.Sh SYNOPSIS
+.Nm partplan
+.Ar guided
+.Op Fl s Ar swap_mib
+.Op Fl f Ar root_fs
+.Ar disk | Ar disks | Ar layout | Ar read
+.Ar disk | Ar new
+.Op Fl m
+.Ar disk | Ar show
+.Ar plan | Ar gaps
+.Ar plan | Ar changes
+.Ar plan | Ar check
+.Op Fl r Fl b
+.Ar plan | Ar write
+.Ar plan | Ar mkfs
+.Ar plan | Ar mounts
+.Ar plan | Ar fstab
+.Ar plan | Ar get
+.Ar plan
+.Ar role | Ar add
+.Op Fl t Ar type
+.Op Fl l Ar label
+.Ar plan
+.Ar size
+.Ar fs
+.Op Ar mount
+|
+.Ar delete
+.Ar plan
+.Ar n | Ar set
+.Op Fl k
+.Op Fl l Ar label
+.Ar plan
+.Ar n
+.Ar fs
+.Op Ar mount
+.Sh DESCRIPTION
+.Pp
+.No partplan works on a plan, the text a partitioner and an installer share: the disk, its partition table, and for each partition the filesystem it holds, where it is mounted and whether it is made anew. disks lists the disks a system can go on, a line each: name, bytes, model and 1 for one in use. guided prints the layout for a whole disk, layout the partitions it puts ahead of the root, show reads one, check says whether it can be installed to (\-r a root, \-b a way to start), write clears the start of the disk and writes the table, mkfs makes the filesystems, mounts and fstab say where each goes, and get tells the device of the esp, root or swap, the number of the bios boot partition, the root filesystem, or rootuuid, the root's PARTUUID read from the disk. read makes a plan of a disk as it is, new one of an empty GPT table (\-m an MBR one), and add, delete and set edit a plan file in place: add puts a partition of size (512M, 20G, rest) holding fs (ext4, f2fs, vfat, swap, bios, none) in the first room that fits it, set gives partition n its filesystem and mount point, made anew unless \-k keeps what is on it. gaps lists the free room, changes what writing the plan would do to the disk. a plan is read from the file named, or from the standard input when it is \-

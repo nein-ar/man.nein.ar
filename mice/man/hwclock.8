@@ -1,0 +1,31 @@
+.Dd December 23, 2026
+.Dt HWCLOCK 1
+.Os aruu
+.Sh NAME
+.Nm hwclock
+.Nd query or set the hardware clock
+.Sh SYNOPSIS
+.Nm hwclock
+.Op Fl r
+.Op Fl s
+.Op Fl u
+.Op Fl w
+.Ar dev
+.Sh DESCRIPTION
+.Pp
+.No view or adjust the hardware real time clock
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl r
+.Pp
+.No operate recursively
+.It Fl s
+.Pp
+.No silent mode or print summary
+.It Fl w
+.Pp
+.No wait for completion
+.It Fl u
+.Pp
+.No unbuffered output
+.El
