@@ -6,7 +6,14 @@
 	const shards = {};
 	const most = 40;
 	let chosen = 0;
+	// the 404 page has no search
+	if (!input) return;
 	input.hidden = false;
+	document.addEventListener("keydown", e => {
+		if (e.key !== "/" || e.target === input || e.ctrlKey || e.metaKey || e.altKey) return;
+		e.preventDefault();
+		input.focus();
+	});
 
 	const shard = name => /[a-z0-9]/.test(name[0]) ? name[0] : "_";
 	const load = key => shards[key] ??= fetch("/search/" + key + ".json").then(r => r.ok ? r.json() : []);

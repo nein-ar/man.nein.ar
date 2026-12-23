@@ -13,6 +13,9 @@ import (
 	"github.com/nein-ar/dejot/ssg"
 )
 
+// every page is drawn by one layout, its body param names what is in it
+const pageLayout = "page"
+
 // manual is one page of the site: a text, under the name it gives itself, with
 // the other names that show it
 type manual struct {
@@ -176,7 +179,8 @@ func (l *library) elsewhere(of *manual) []link {
 
 func (l *library) addManuals(s *ssg.Site) {
 	for _, m := range l.main {
-		p := s.NewPage(m.Name+"("+m.Section+")", "", "man", ssg.Params{
+		p := s.NewPage(m.Name+"("+m.Section+")", "", pageLayout, ssg.Params{
+			"body":   "man",
 			"system": link{l.system(m.System).Name, "/" + m.System + "/"},
 			"pkg":    m.Pkg, "pkgURL": pathURL(m.System+"/"+m.Pkg) + "/",
 			"names": aliasNames(m), "elsewhere": l.elsewhere(m),
@@ -214,7 +218,8 @@ func aliasNames(m *manual) []string {
 
 func listing(s *ssg.Site, title, path string, folds []fold, items []link, params ssg.Params) {
 	params["folds"], params["items"] = folds, items
-	p := s.NewPage(title, "", "listing", params)
+	params["body"] = "listing"
+	p := s.NewPage(title, "", pageLayout, params)
 	p.Path = path
 	sum, _ := json.Marshal([]any{folds, items})
 	p.Version = hashString(sum)

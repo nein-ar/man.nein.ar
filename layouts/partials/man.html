@@ -1,0 +1,14 @@
+<div class="bunker-window print-no-border">
+    <div class="window-title no-print">
+        <span><a href="{{ .Params.system.URL }}">{{ .Params.system.Name }}</a>{{ with .Params.pkg }} / <a href="{{ $.Params.pkgURL }}">{{ . }}</a>{{ end }}</span>
+        <span>{{ .Title }}</span>
+    </div>
+    <article class="post man">
+        <div class="post-body">
+            {{ if or .Params.names .Params.elsewhere }}
+                <p class="also">{{ with .Params.names }}also as {{ join ", " . }}{{ end }}{{ if and .Params.names .Params.elsewhere }} // {{ end }}{{ with .Params.elsewhere }}also on{{ range . }} <a href="{{ .URL }}">{{ .Name }}</a>{{ end }}{{ end }}</p>
+            {{ end }}
+            {{ .Content }}
+        </div>
+    </article>
+</div>

@@ -1,0 +1,9 @@
+<div class="bunker-window" id="documents">
+    <div class="window-title"><span>DOCUMENTS</span><span>[X]</span></div>
+    {{ range .Data.docs }}
+        <p class="group">{{ .Name }}</p>
+        {{ range .Docs }}
+            <a href="/docs/{{ .Slug }}/" class="nav-link{{ if eq .Slug $.Params.slug }} here{{ end }}">{{ .Slug }}</a>
+        {{ end }}
+    {{ end }}
+</div>

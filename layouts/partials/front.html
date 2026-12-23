@@ -1,0 +1,38 @@
+<div class="bunker-window print-no-border">
+    <div class="window-title no-print"><span>MAN_INDEX</span><span>{{ .Site.Config.Title | upper }}</span></div>
+    <div class="box">
+        <div class="heading-bar">
+            <h1>{{ .Site.Config.Title }}</h1>
+        </div>
+        <div class="dateline">{{ .Data.date }} // manned.org</div>
+        <div class="prose">
+            <p>{{ .Site.Config.Description }}.</p>
+        </div>
+
+        {{ range .Data.docs }}
+            <div class="listing">
+                <h3>{{ .Name }}</h3>
+                <div class="entries">
+                    {{ range .Docs }}
+                        <div class="entry">
+                            <a href="/docs/{{ .Slug }}/">{{ .Title }}</a>
+                            <div class="entry-meta"><span class="entry-date">{{ .Slug }}</span></div>
+                        </div>
+                    {{ end }}
+                </div>
+            </div>
+        {{ end }}
+
+        <div class="listing">
+            <h3>manual pages</h3>
+            <div class="entries">
+                {{ range .Data.shelves }}
+                    <div class="entry">
+                        <a href="/{{ .ID }}/">{{ .Name }}</a>
+                        <div class="entry-meta"><span class="entry-date">{{ .Count }} pages</span></div>
+                    </div>
+                {{ end }}
+            </div>
+        </div>
+    </div>
+</div>

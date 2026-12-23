@@ -1,0 +1,14 @@
+<div class="bunker-window print-no-border">
+    <div class="window-title no-print"><span>{{ .Title | upper }}</span><span>{{ .Params.file }}</span></div>
+    <article class="post">
+        <div class="post-body">
+            {{ with .Params.toc }}
+                <div class="toc-container">
+                    <p>TABLE_OF_CONTENTS</p>
+                    <ul class="names">{{ range . }}<li><a href="{{ .URL }}">{{ .Name }}</a></li>{{ end }}</ul>
+                </div>
+            {{ end }}
+            {{ .Content }}
+        </div>
+    </article>
+</div>

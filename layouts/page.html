@@ -1,0 +1,28 @@
+{{ define "main" }}
+<div class="print-main-container">
+    <header class="masthead print-header">
+        {{ partial "header_content.html" . }}
+    </header>
+
+    <div class="columns">
+        <div class="side no-print">
+            {{ partial "find.html" . }}
+            {{ partial "columns.html" (dict "site" .Site "side" "left") }}
+            {{ if eq .Params.body "doc" }}{{ partial "documents.html" . }}{{ end }}
+        </div>
+
+        <!-- the front keeps the three columns of the other sites, a text to read takes the third too -->
+        <div class="main print-full-width {{ if ne .Params.body "front" }}wide{{ end }}">
+            {{ partial (print .Params.body ".html") . }}
+        </div>
+
+        {{ if eq .Params.body "front" }}
+            <div class="side no-print">
+                {{ partial "columns.html" (dict "site" .Site "side" "right") }}
+            </div>
+        {{ end }}
+    </div>
+</div>
+
+{{ partial "footer.html" . }}
+{{ end }}

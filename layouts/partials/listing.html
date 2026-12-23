@@ -1,0 +1,7 @@
+<div class="bunker-window print-no-border">
+    <div class="window-title no-print">
+        <span>{{ with .Params.system }}<a href="{{ .URL }}">{{ .Name }}</a> / {{ end }}{{ .Title }}</span>
+        <span>{{ .Params.note }}</span>
+    </div>
+    {{ partial "folds.html" (dict "folds" .Params.folds "items" .Params.items) }}
+</div>

@@ -9,15 +9,32 @@ layouts_dir = "layouts"
 static_dir = "site"
 
 [params]
-network = "man"
-footer = "MICE documents and manual: ISC, xplshn and the authors of ARUU. man pages of other systems: their authors, by way of manned.org."
-nav = [
-	{ name = "documentation", url = "/docs/readme/" },
-	{ name = "mice", url = "/mice/" },
-	{ name = "alpine", url = "/alpine/" },
-	{ name = "freebsd", url = "/freebsd/" },
-	{ name = "netbsd", url = "/netbsd/" },
-	{ name = "openbsd", url = "/openbsd/" },
+subtitle = "MANPAGES // MICE"
+avatar = "https://github.com/nein-ar.png"
+copyright = "MICE documents and manual: ISC, xplshn and the authors of ARUU. man pages of other systems: their authors, by way of manned.org."
+header_tags = [ { text = "MAN", style = "highlight" }, { text = "NEIN-AR" }, { text = "MICE" } ]
+
+[[params.widgets.left]]
+type = "menu"
+title = "DIRECTORY"
+title_right = "[X]"
+
+[[params.widgets.right]]
+type = "flag"
+colors = ["#74ACDF", "#FFFFFF", "#74ACDF"]
+symbol = "☀️"
+
+[menus]
+main = [
+	{ name = "home", url = "https://nein.ar/", weight = 1 },
+	{ name = "go", url = "https://go.nein.ar/", weight = 2 },
+	{ name = "ports", url = "https://ports.mice.nein.ar/", weight = 3 },
+	{ name = "docs", url = "/docs/readme/", weight = 4 },
+	{ name = "mice", url = "/mice/", weight = 5 },
+	{ name = "alpine", url = "/alpine/", weight = 6 },
+	{ name = "freebsd", url = "/freebsd/", weight = 7 },
+	{ name = "netbsd", url = "/netbsd/", weight = 8 },
+	{ name = "openbsd", url = "/openbsd/", weight = 9 },
 ]
 
 [man]

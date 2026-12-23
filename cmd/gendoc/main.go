@@ -8,14 +8,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/nein-ar/dejot/ssg"
-	quixotist "github.com/nein-ar/quixotist/dejot"
+	"github.com/nein-ar/quixotist"
 )
 
 func hashString(data []byte) string {
@@ -60,17 +59,17 @@ func selection(cfg *config, cacheDir string) (string, []page, error) {
 }
 
 // collect renders every text the site shows and returns its pages
-func collect(cfg *config, cacheDir string) ([]page, rendered, error) {
+func collect(cfg *config, cacheDir string) (string, []page, rendered, error) {
 	cache := rendered{filepath.Join(cacheDir, "man")}
 	empty := filepath.Join(cacheDir, "empty")
 	for _, dir := range []string{cache.dir, empty} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, cache, err
+			return "", nil, cache, err
 		}
 	}
 	date, pages, err := selection(cfg, cacheDir)
 	if err != nil {
-		return nil, cache, err
+		return "", nil, cache, err
 	}
 	want := map[string]bool{}
 	for _, p := range pages {
@@ -97,7 +96,7 @@ func collect(cfg *config, cacheDir string) ([]page, rendered, error) {
 	for _, f := range failed {
 		fmt.Fprintln(os.Stderr, "gendoc: not rendered:", f)
 	}
-	return pages, cache, err
+	return date, pages, cache, err
 }
 
 type docSection struct {
@@ -153,16 +152,14 @@ func run(configPath string) error {
 	if err != nil {
 		return err
 	}
-	theme, err := quixotist.Theme()
-	if err != nil {
+	if err := quixotist.Setup(site); err != nil {
 		return err
 	}
-	site.Themes = map[string]fs.FS{quixotist.Name: theme}
 	if err := os.MkdirAll(site.CacheDir, 0o755); err != nil {
 		return err
 	}
 
-	pages, cache, err := collect(cfg, site.CacheDir)
+	date, pages, cache, err := collect(cfg, site.CacheDir)
 	if err != nil {
 		return err
 	}
@@ -187,13 +184,14 @@ func run(configPath string) error {
 	}
 	s.AddData("docs", docs)
 	s.AddData("shelves", shelves)
-	home := s.NewPage("", "", "front", nil)
+	s.AddData("date", date)
+	home := s.NewPage(site.Title, "", pageLayout, ssg.Params{"body": "front"})
 	home.Kind, home.Path = ssg.KindHome, "index.html"
 	home.Load = func() (string, error) { return "", nil }
 	s.AddPage(home)
 	for _, sec := range docs {
 		for _, d := range sec.Docs {
-			p := s.NewPage(d.Title, "", "doc", ssg.Params{"file": d.File, "slug": d.Slug, "toc": d.TOC, "description": d.Lede})
+			p := s.NewPage(d.Title, "", pageLayout, ssg.Params{"body": "doc", "file": d.File, "slug": d.Slug, "toc": d.TOC, "description": d.Lede})
 			p.Path = "docs/" + d.Slug + "/index.html"
 			p.Content = d.HTML
 			p.Version = hashString([]byte(d.HTML))

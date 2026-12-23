@@ -1,6 +1,0 @@
-{{ define "main" }}<main class="page">
-	<article class="window">
-		<h2><span>{{ with .Params.system }}<a href="{{ .URL }}">{{ .Name }}</a> / {{ end }}{{ .Title }}</span><span>{{ .Params.note }}</span></h2>
-		<div class="body">{{ partial "folds.html" (dict "folds" .Params.folds "items" .Params.items) }}</div>
-	</article>
-</main>{{ end }}
